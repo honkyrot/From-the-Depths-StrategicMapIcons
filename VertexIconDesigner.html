@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BetterStrategicMap — Vertex Icon Designer</title>
+<style>
+  :root {
+    --bg: #11161d;
+    --panel: #18202c;
+    --panel-alt: #1f2937;
+    --border: #2e3c50;
+    --accent: #38bdf8;
+    --accent-hover: #0284c7;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --danger: #ef4444;
+    --success: #22c55e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  /* Left Sidebar: Presets & Primitives */
+  .sidebar {
+    width: 300px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  h2 {
+    margin: 0;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+  }
+  .section {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  label {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  select, input[type="number"], input[type="text"], button {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  button {
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    font-weight: 500;
+  }
+  button:hover {
+    border-color: var(--accent);
+    background: #1e293b;
+  }
+  button.active {
+    background: var(--accent-hover);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  button.danger:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .btn-row > button {
+    flex: 1 1 auto;
+  }
+  .shape-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+  .shape-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .shape-item.selected {
+    border-color: var(--accent);
+    background: rgba(56, 189, 248, 0.12);
+  }
+  .shape-item-actions {
+    display: flex;
+    gap: 4px;
+  }
+  .shape-item-actions button {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  /* Center Workspace */
+  .workspace {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 16px;
+    user-select: none;
+  }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+    background: var(--panel);
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .canvas-wrap {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #0b1017;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  canvas#editorCanvas {
+    display: block;
+    cursor: crosshair;
+  }
+  .hud {
+    position: absolute;
+    bottom: 10px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    font-family: monospace;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Right Sidebar: Preview & C# Code */
+  .rightbar {
+    width: 390px;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  .preview-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-around;
+    background: #0b1017;
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .preview-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .preview-box canvas {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #101824;
+  }
+  textarea {
+    width: 100%;
+    flex: 1;
+    min-height: 260px;
+    background: #0b1017;
+    color: #93c5fd;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  .hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<!-- LEFT SIDEBAR -->
+<div class="sidebar">
+  <h2>1. Icon Preset</h2>
+  <div class="section">
+    <label>Load Built-in Icon:
+      <select id="presetSelect"></select>
+    </label>
+    <label>Method Name:
+      <input type="text" id="methodNameInput" value="BuildCombatShipShape" style="width:165px;" />
+    </label>
+    <div class="btn-row">
+      <button id="btnResetPreset">Reset Preset</button>
+      <button id="btnClearAll" class="danger">Clear Canvas</button>
+    </div>
+  </div>
+
+  <h2>2. Drawing Elements</h2>
+  <div class="section">
+    <div class="btn-row">
+      <button id="btnNewPolygon">+ Polygon (Closed)</button>
+      <button id="btnNewPolyline">+ Polyline (Open)</button>
+      <button id="btnNewSegment">+ Line Segment</button>
+    </div>
+    <div class="shape-list" id="elementList"></div>
+    <div class="hint">
+      Click an element above to select it. While an element is selected, <b>Left-Click</b> on canvas to append vertices, <b>Drag</b> existing vertices to move them, or <b>Right-Click</b> a vertex to delete it.
+    </div>
+  </div>
+
+  <h2>3. Quick Stamp Generator</h2>
+  <div class="section">
+    <label>Regular Polygon / Star Sides:
+      <input type="number" id="stampSides" value="6" min="3" max="32" style="width:60px;" />
+    </label>
+    <label>Outer Radius:
+      <input type="number" id="stampRadius" value="0.75" step="0.05" min="0.05" max="1.2" style="width:60px;" />
+    </label>
+    <label>Start Angle (deg):
+      <input type="number" id="stampAngle" value="90" step="5" style="width:60px;" />
+    </label>
+    <div class="btn-row">
+      <button id="btnStampPoly">Add Regular Polygon</button>
+      <button id="btnStampStar">Add Star</button>
+    </div>
+  </div>
+
+  <h2>4. Transform Selected</h2>
+  <div class="section">
+    <div class="btn-row">
+      <button id="btnMirrorElement">Mirror Element Across X=0</button>
+      <button id="btnDuplicateElement">Duplicate Element</button>
+    </div>
+    <div class="btn-row">
+      <button id="btnScaleUp">Scale +5%</button>
+      <button id="btnScaleDown">Scale -5%</button>
+      <button id="btnFlipY">Flip Y</button>
+    </div>
+  </div>
+</div>
+
+<!-- CENTER WORKSPACE -->
+<div class="workspace">
+  <div class="toolbar">
+    <button id="toolSelect" class="active" title="Drag vertices or click to add points to selected element">Edit / Append Points</button>
+    <button id="toolInsert" title="Click on an edge to insert a new vertex">Insert Point on Edge</button>
+    <button id="toolMoveShape" title="Drag the entire selected element">Move Selected Element</button>
+    <span style="color:var(--border)">|</span>
+    <label>Snap:
+      <select id="snapSelect">
+        <option value="0">Off</option>
+        <option value="0.01">0.01</option>
+        <option value="0.02" selected>0.02</option>
+        <option value="0.05">0.05</option>
+        <option value="0.1">0.10</option>
+      </select>
+    </label>
+    <label style="cursor:pointer;">
+      <input type="checkbox" id="chkSymmetry" checked />
+      Mirror X Symmetry (Drag Both Sides)
+    </label>
+    <label style="cursor:pointer;">
+      <input type="checkbox" id="chkShowVertices" checked />
+      Show Vertices
+    </label>
+    <button id="btnUndo" title="Ctrl+Z">Undo</button>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="editorCanvas" width="620" height="620"></canvas>
+    <div class="hud">
+      <span id="cursorCoords">X: 0.00, Y: 0.00</span>
+      <span>+Y is Forward (Up) | Bounds: [-1.0, +1.0]</span>
+    </div>
+  </div>
+</div>
+
+<!-- RIGHT SIDEBAR -->
+<div class="rightbar">
+  <h2>Live In-Game Preview</h2>
+  <div class="preview-row">
+    <div class="preview-box">
+      <canvas id="previewButton" width="64" height="64"></canvas>
+      <span>64x64 UI Button</span>
+    </div>
+    <div class="preview-box">
+      <canvas id="previewMap" width="96" height="96"></canvas>
+      <span>Map Icon (Rotating)</span>
+    </div>
+  </div>
+
+  <h2>Generated C# Code (VertexIconShapes.cs)</h2>
+  <div class="btn-row">
+    <button id="btnCopyCode" class="active">Copy C# Method</button>
+    <button id="btnImportCode">Import from C# Textbox</button>
+  </div>
+  <textarea id="codeOutput" spellcheck="false"></textarea>
+  <div class="hint">
+    <b>How to use:</b> Design your icon on the canvas, click <b>Copy C# Method</b>, and paste it directly into <code>VertexIconShapes.cs</code>! You can also paste C# code into the box above and click <b>Import from C# Textbox</b>.
+  </div>
+</div>
+
+<script>
+// --- PRE-LOADED SHAPES FROM VertexIconShapes.cs ---
+function makeHex(r, startDeg) {
+  const pts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (startDeg + i * 60) * Math.PI / 180;
+    pts.push([+(Math.cos(a) * r).toFixed(2), +(Math.sin(a) * r).toFixed(2)]);
+  }
+  return pts;
+}
+
+function makeStar10() {
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (90 + i * 36) * Math.PI / 180;
+    const r = (i % 2 === 0) ? 0.50 : 0.21;
+    pts.push([+(Math.cos(a) * r).toFixed(2), +(Math.sin(a) * r - 0.04).toFixed(2)]);
+  }
+  return pts;
+}
+
+function makeArc(cx, cy, r, startDeg, endDeg, steps) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const rad = (startDeg + (endDeg - startDeg) * t) * Math.PI / 180;
+    pts.push([+(cx + Math.cos(rad) * r).toFixed(2), +(cy + Math.sin(rad) * r).toFixed(2)]);
+  }
+  return pts;
+}
+
+const PRESETS = {
+  "Water_Combat (BuildCombatShipShape)": {
+    method: "BuildCombatShipShape",
+    elements: [
+      { type: "polygon", name: "Warship Hull", pts: [[0.00, 0.90], [0.40, 0.15], [0.40, -0.80], [-0.40, -0.80], [-0.40, 0.15]] }
+    ]
+  },
+  "Air_Combat (BuildCombatAirShape)": {
+    method: "BuildCombatAirShape",
+    elements: [
+      { type: "polygon", name: "Polygon 1", pts: [[0.00, 0.70], [-0.60, -0.50], [0.00, -0.30], [0.60, -0.50]] }
+    ]
+  },
+  "Land_Combat (BuildCombatLandShape)": {
+    method: "BuildCombatLandShape",
+    elements: [
+      { type: "polygon", name: "Left Track", pts: [[-0.70, 0.70], [-0.40, 0.70], [-0.40, -0.70], [-0.70, -0.70]] },
+      { type: "polygon", name: "Right Track", pts: [[0.40, 0.70], [0.70, 0.70], [0.70, -0.70], [0.40, -0.70]] },
+      { type: "polygon", name: "Hull Body", pts: [[-0.40, 0.60], [0.40, 0.60], [0.40, -0.60], [-0.40, -0.60]] },
+      { type: "segment", name: "Main Cannon", pts: [[0.00, 1.00], [0.00, 0.00]] }
+    ]
+  },
+  "Orbital_Combat (BuildCombatOrbitalShape)": {
+    method: "BuildCombatOrbitalShape",
+    elements: [
+      { type: "polygon", name: "Core Diamond", pts: [[0.00, 0.40], [0.40, 0.00], [0.00, -0.40], [-0.40, 0.00]] },
+      { type: "polygon", name: "Left Solar Wing", pts: [[-0.90, 0.40], [-0.50, 0.40], [-0.50, -0.40], [-0.90, -0.40]] },
+      { type: "polygon", name: "Right Solar Wing", pts: [[0.50, 0.34], [0.90, 0.34], [0.90, -0.34], [0.50, -0.34]] },
+      { type: "segment", name: "Left Wing Strut", pts: [[-0.50, 0.00], [-0.40, 0.00]] },
+      { type: "segment", name: "Right Wing Strut", pts: [[0.40, 0.00], [0.50, 0.00]] },
+      { type: "segment", name: "Upper Antenna", pts: [[0.00, 0.40], [0.00, 0.90]] },
+      { type: "segment", name: "Lower Emitter", pts: [[0.00, -0.40], [0.00, -0.90]] }
+    ]
+  },
+  "Fortress (BuildCombatFortressShape)": {
+    method: "BuildCombatFortressShape",
+    elements: [
+      { type: "polygon", name: "Star Bastion", pts: [[0.00, 0.50], [0.90, 0.90], [0.50, 0.00], [0.90, -0.90], [0.00, -0.50], [-0.90, -0.90], [-0.50, 0.00], [-0.90, 0.90]] },
+      { type: "polygon", name: "Inner Citadel", pts: [[-0.30, 0.30], [0.30, 0.30], [0.30, -0.30], [-0.30, -0.30]] }
+    ]
+  },
+  "Harvester (BuildHarvesterShape)": {
+    method: "BuildHarvesterShape",
+    elements: [
+      { type: "polygon", name: "Outer Hexagon", pts: [[0.75, 0.45], [0.00, 0.88], [-0.76, 0.44], [-0.76, -0.44], [0.00, -0.88], [0.76, -0.44]] },
+      { type: "polyline", name: "Inner Triangle", pts: [[-0.75, -0.45], [0.00, 0.85], [0.75, -0.45], [-0.75, -0.45]] }
+    ]
+  },
+  "Cargo (BuildCargoShape)": {
+    method: "BuildCargoShape",
+    elements: [
+      { type: "polygon", name: "Cargo Frame", pts: [[0.00, 0.60], [0.60, 0.00], [0.00, -0.60], [-0.60, 0.00]] },
+      { type: "segment", name: "Forward Pointer", pts: [[0.00, 0.00], [0.00, 0.60]] }
+    ]
+  },
+  "Scout (BuildScoutShape)": {
+    method: "BuildScoutShape",
+    elements: [
+      { type: "polygon", name: "Recon Dart", pts: [[0.00, 0.50], [0.40, -0.50], [0.00, -0.20], [-0.40, -0.50]] },
+      { type: "polyline", name: "Right Sweep Ray", pts: [[0.30, 0.30], [0.90, 0.90]] },
+      { type: "polyline", name: "Left Sweep Ray", pts: [[-0.30, 0.30], [-0.90, 0.90]] },
+      { type: "polyline", name: "Forward Sweep Ray", pts: [[0.00, 0.60], [0.00, 0.90]] }
+    ]
+  },
+  "Support (BuildSupportShape)": {
+    method: "BuildSupportShape",
+    elements: [
+      { type: "polygon", name: "Four-Point Star", pts: [[0.00, 0.70], [0.20, 0.20], [0.70, 0.00], [0.20, -0.20], [0.00, -0.70], [-0.20, -0.20], [-0.70, 0.00], [-0.20, 0.20]] },
+      { type: "polyline", name: "Upper Chevron", pts: [[-1.00, 0.00], [0.00, 1.00], [1.00, 0.00]] }
+    ]
+  },
+  "DefaultEmblem (BuildDefaultEmblemShape)": {
+    method: "BuildDefaultEmblemShape",
+    elements: [
+      { type: "polygon", name: "Pentagon Frame", pts: [[0.00, 0.90], [0.90, 0.30], [0.60, -0.80], [-0.60, -0.80], [-0.90, 0.30]] },
+      { type: "polygon", name: "Star Crest", pts: [[0.00, 0.50], [-0.12, 0.13], [-0.50, 0.10], [-0.20, -0.10], [-0.30, -0.50], [0.00, -0.20], [0.30, -0.50], [0.20, -0.10], [0.50, 0.10], [0.12, 0.13]] }
+    ]
+  },
+  "Auto (BuildAutoShape)": {
+    method: "BuildAutoShape",
+    elements: [
+      { type: "polyline", name: "Top-Left Bracket", pts: [[-0.85, 0.42], [-0.85, 0.85], [-0.42, 0.85]] },
+      { type: "polyline", name: "Top-Right Bracket", pts: [[0.42, 0.85], [0.85, 0.85], [0.85, 0.42]] },
+      { type: "polyline", name: "Bottom-Right Bracket", pts: [[0.85, -0.42], [0.85, -0.85], [0.42, -0.85]] },
+      { type: "polyline", name: "Bottom-Left Bracket", pts: [[-0.42, -0.85], [-0.85, -0.85], [-0.85, -0.42]] },
+      { type: "polyline", name: "Letter A Arch", pts: [[-0.38, -0.46], [0, 0.50], [0.38, -0.46]] },
+      { type: "segment", name: "Letter A Bar", pts: [[-0.23, -0.08], [0.23, -0.08]] }
+    ]
+  },
+
+  // --- Row 3: NATO / US DoD Water & Maritime Units (Hull Classification Codes) ---
+  "NATO_Water_Battleship [BB] (BuildNatoWaterBattleship)": {
+    method: "BuildNatoWaterBattleship",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "segment", name: "Left B Spine", pts: [[-0.56, -0.36], [-0.56, 0.36]] },
+      { type: "polyline", name: "Left B Upper Loop", pts: [[-0.56, 0.36], [-0.20, 0.36], [-0.10, 0.24], [-0.10, 0.12], [-0.20, 0.00], [-0.56, 0.00]] },
+      { type: "polyline", name: "Left B Lower Loop", pts: [[-0.56, 0.00], [-0.20, 0.00], [-0.10, -0.12], [-0.10, -0.24], [-0.20, -0.36], [-0.56, -0.36]] },
+      { type: "segment", name: "Right B Spine", pts: [[0.10, -0.36], [0.10, 0.36]] },
+      { type: "polyline", name: "Right B Upper Loop", pts: [[0.10, 0.36], [0.46, 0.36], [0.56, 0.24], [0.56, 0.12], [0.46, 0.00], [0.10, 0.00]] },
+      { type: "polyline", name: "Right B Lower Loop", pts: [[0.10, 0.00], [0.46, 0.00], [0.56, -0.12], [0.56, -0.24], [0.46, -0.36], [0.10, -0.36]] }
+    ]
+  },
+  "NATO_Water_Cruiser [CA] (BuildNatoWaterCruiser)": {
+    method: "BuildNatoWaterCruiser",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Left C", pts: [[-0.10, 0.22], [-0.20, 0.36], [-0.46, 0.36], [-0.56, 0.22], [-0.56, -0.22], [-0.46, -0.36], [-0.20, -0.36], [-0.10, -0.22]] },
+      { type: "polyline", name: "Right A Arch", pts: [[0.10, -0.36], [0.33, 0.36], [0.56, -0.36]] },
+      { type: "segment", name: "Right A Crossbar", pts: [[0.18, -0.10], [0.48, -0.10]] }
+    ]
+  },
+  "NATO_Water_Destroyer [DD] (BuildNatoWaterDestroyer)": {
+    method: "BuildNatoWaterDestroyer",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polygon", name: "Left D", pts: [[-0.56, 0.36], [-0.22, 0.36], [-0.10, 0.20], [-0.10, -0.20], [-0.22, -0.36], [-0.56, -0.36]] },
+      { type: "polygon", name: "Right D", pts: [[0.10, 0.36], [0.44, 0.36], [0.56, 0.20], [0.56, -0.20], [0.44, -0.36], [0.10, -0.36]] }
+    ]
+  },
+  "NATO_Water_Frigate [FF] (BuildNatoWaterFrigate)": {
+    method: "BuildNatoWaterFrigate",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Left F Stem & Top", pts: [[-0.56, -0.36], [-0.56, 0.36], [-0.12, 0.36]] },
+      { type: "segment", name: "Left F Mid Bar", pts: [[-0.56, 0.02], [-0.20, 0.02]] },
+      { type: "polyline", name: "Right F Stem & Top", pts: [[0.12, -0.36], [0.12, 0.36], [0.56, 0.36]] },
+      { type: "segment", name: "Right F Mid Bar", pts: [[0.12, 0.02], [0.48, 0.02]] }
+    ]
+  },
+  "NATO_Water_Carrier [CV] (BuildNatoWaterCarrier)": {
+    method: "BuildNatoWaterCarrier",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Left C", pts: [[-0.10, 0.22], [-0.20, 0.36], [-0.46, 0.36], [-0.56, 0.22], [-0.56, -0.22], [-0.46, -0.36], [-0.20, -0.36], [-0.10, -0.22]] },
+      { type: "polyline", name: "Right V", pts: [[0.10, 0.36], [0.33, -0.36], [0.56, 0.36]] }
+    ]
+  },
+  "NATO_Water_Submarine [SS] (BuildNatoWaterSubmarine)": {
+    method: "BuildNatoWaterSubmarine",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Left S", pts: [[-0.12, 0.24], [-0.22, 0.36], [-0.46, 0.36], [-0.56, 0.24], [-0.56, 0.08], [-0.46, 0.00], [-0.20, 0.00], [-0.10, -0.08], [-0.10, -0.24], [-0.20, -0.36], [-0.46, -0.36], [-0.56, -0.24]] },
+      { type: "polyline", name: "Right S", pts: [[0.54, 0.24], [0.44, 0.36], [0.20, 0.36], [0.10, 0.24], [0.10, 0.08], [0.20, 0.00], [0.46, 0.00], [0.56, -0.08], [0.56, -0.24], [0.46, -0.36], [0.20, -0.36], [0.10, -0.24]] }
+    ]
+  },
+  "NATO_Water_Missile [CG] (BuildNatoWaterMissile)": {
+    method: "BuildNatoWaterMissile",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Left C", pts: [[-0.10, 0.22], [-0.20, 0.36], [-0.46, 0.36], [-0.56, 0.22], [-0.56, -0.22], [-0.46, -0.36], [-0.20, -0.36], [-0.10, -0.22]] },
+      { type: "polyline", name: "Right G", pts: [[0.54, 0.22], [0.44, 0.36], [0.20, 0.36], [0.10, 0.22], [0.10, -0.22], [0.20, -0.36], [0.46, -0.36], [0.56, -0.22], [0.56, -0.02], [0.34, -0.02]] }
+    ]
+  },
+  "NATO_Water_Amphibious [LS] (BuildNatoWaterAmphibious)": {
+    method: "BuildNatoWaterAmphibious",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Left L", pts: [[-0.56, 0.36], [-0.56, -0.36], [-0.12, -0.36]] },
+      { type: "polyline", name: "Right S", pts: [[0.54, 0.24], [0.44, 0.36], [0.20, 0.36], [0.10, 0.24], [0.10, 0.08], [0.20, 0.00], [0.46, 0.00], [0.56, -0.08], [0.56, -0.24], [0.46, -0.36], [0.20, -0.36], [0.10, -0.24]] }
+    ]
+  },
+  "NATO_Water_MineTorpedo [PT] (BuildNatoWaterMineTorpedo)": {
+    method: "BuildNatoWaterMineTorpedo",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "segment", name: "Left P Spine", pts: [[-0.56, -0.36], [-0.56, 0.36]] },
+      { type: "polyline", name: "Left P Loop", pts: [[-0.56, 0.36], [-0.20, 0.36], [-0.10, 0.24], [-0.10, 0.10], [-0.20, -0.02], [-0.56, -0.02]] },
+      { type: "segment", name: "Right T Top Bar", pts: [[0.10, 0.36], [0.56, 0.36]] },
+      { type: "segment", name: "Right T Stem", pts: [[0.33, -0.36], [0.33, 0.36]] }
+    ]
+  },
+  "NATO_Water_Auxiliary [AR] (BuildNatoWaterAuxiliary)": {
+    method: "BuildNatoWaterAuxiliary",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Left A Arch", pts: [[-0.56, -0.36], [-0.33, 0.36], [-0.10, -0.36]] },
+      { type: "segment", name: "Left A Crossbar", pts: [[-0.48, -0.10], [-0.18, -0.10]] },
+      { type: "segment", name: "Right R Spine", pts: [[0.10, -0.36], [0.10, 0.36]] },
+      { type: "polyline", name: "Right R Loop", pts: [[0.10, 0.36], [0.46, 0.36], [0.56, 0.24], [0.56, 0.10], [0.46, -0.02], [0.10, -0.02]] },
+      { type: "segment", name: "Right R Leg", pts: [[0.34, -0.02], [0.56, -0.36]] }
+    ]
+  },
+
+  // --- Row 4: NATO / US DoD Air, Land & Tactical Units ---
+  "NATO_Air_FixedWing (BuildNatoAirFixedWing)": {
+    method: "BuildNatoAirFixedWing",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polygon", name: "Left Wing Bowtie", pts: [[-0.58, 0.34], [0.00, 0.00], [-0.58, -0.34]] },
+      { type: "polygon", name: "Right Wing Bowtie", pts: [[0.58, 0.34], [0.00, 0.00], [0.58, -0.34]] }
+    ]
+  },
+  "NATO_Air_Rotary (BuildNatoAirRotary)": {
+    method: "BuildNatoAirRotary",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polygon", name: "Left Rotary Body", pts: [[-0.54, 0.12], [0.00, -0.14], [-0.54, -0.40]] },
+      { type: "polygon", name: "Right Rotary Body", pts: [[0.54, 0.12], [0.00, -0.14], [0.54, -0.40]] },
+      { type: "segment", name: "Rotor Mast", pts: [[0.00, -0.14], [0.00, 0.36]] },
+      { type: "segment", name: "Rotor Blades", pts: [[-0.58, 0.36], [0.58, 0.36]] }
+    ]
+  },
+  "NATO_Air_Airship (BuildNatoAirAirship)": {
+    method: "BuildNatoAirAirship",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polygon", name: "Aerostat Envelope", pts: [[-0.64, 0.08], [-0.36, 0.36], [0.36, 0.36], [0.64, 0.08], [0.36, -0.20], [-0.36, -0.20]] },
+      { type: "polyline", name: "Gondola Keel", pts: [[-0.24, -0.20], [-0.16, -0.42], [0.16, -0.42], [0.24, -0.20]] }
+    ]
+  },
+  "NATO_Land_Infantry (BuildNatoLandInfantry)": {
+    method: "BuildNatoLandInfantry",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "segment", name: "Saltire Slash 1", pts: [[-0.90, -0.64], [0.90, 0.64]] },
+      { type: "segment", name: "Saltire Slash 2", pts: [[-0.90, 0.64], [0.90, -0.64]] }
+    ]
+  },
+  "NATO_Land_Armor (BuildNatoLandArmor)": {
+    method: "BuildNatoLandArmor",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polygon", name: "Armor Track Oval", pts: [[-0.36, 0.34], [0.36, 0.34], [0.58, 0.18], [0.62, 0.00], [0.58, -0.18], [0.36, -0.34], [-0.36, -0.34], [-0.58, -0.18], [-0.62, 0.00], [-0.58, 0.18]] }
+    ]
+  },
+  "NATO_Land_Artillery (BuildNatoLandArtillery)": {
+    method: "BuildNatoLandArtillery",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polygon", name: "Artillery Cannonball Outer Ring", pts: [[0.00, 0.32], [0.23, 0.23], [0.32, 0.00], [0.23, -0.23], [0.00, -0.32], [-0.23, -0.23], [-0.32, 0.00], [-0.23, 0.23]] },
+      { type: "polygon", name: "Artillery Cannonball Inner Core", pts: [[0.00, 0.14], [0.14, 0.00], [0.00, -0.14], [-0.14, 0.00]] }
+    ]
+  },
+  "NATO_Land_AirDefense (BuildNatoLandAirDefense)": {
+    method: "BuildNatoLandAirDefense",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Air Defense Dome Arch", pts: [[-0.90, -0.64], [-0.72, -0.22], [-0.42, 0.02], [0.00, 0.12], [0.42, 0.02], [0.72, -0.22], [0.90, -0.64]] },
+      { type: "segment", name: "AA Vector Shaft", pts: [[0.00, -0.38], [0.00, 0.44]] },
+      { type: "polyline", name: "AA Vector Arrowhead", pts: [[-0.22, 0.22], [0.00, 0.44], [0.22, 0.22]] }
+    ]
+  },
+  "NATO_Land_AntiTank (BuildNatoLandAntiTank)": {
+    method: "BuildNatoLandAntiTank",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "polyline", name: "Anti-Armor Chevron", pts: [[-0.90, -0.64], [0.00, 0.64], [0.90, -0.64]] }
+    ]
+  },
+  "NATO_Land_Recon (BuildNatoLandRecon)": {
+    method: "BuildNatoLandRecon",
+    elements: [
+      { type: "polygon", name: "NATO Tactical Frame", pts: [[-0.90, 0.64], [0.90, 0.64], [0.90, -0.64], [-0.90, -0.64]] },
+      { type: "segment", name: "Cavalry Recon Slash", pts: [[-0.90, -0.64], [0.90, 0.64]] }
+    ]
+  },
+  "NATO_Support_Command (BuildNatoSupportCommand)": {
+    method: "BuildNatoSupportCommand",
+    elements: [
+      { type: "polygon", name: "HQ Command Frame", pts: [[-0.86, 0.68], [0.86, 0.68], [0.86, -0.14], [-0.86, -0.14]] },
+      { type: "polyline", name: "Command Flagstaff", pts: [[-0.86, -0.14], [-0.86, -0.84], [-0.68, -0.84]] },
+      { type: "segment", name: "Command Cross Horizontal", pts: [[-0.42, 0.27], [0.42, 0.27]] },
+      { type: "segment", name: "Command Cross Vertical", pts: [[0.00, -0.02], [0.00, 0.56]] }
+    ]
+  }
+};
+
+// --- STATE ---
+let elements = [];
+let selectedElementIdx = 0;
+let activeTool = "select"; // "select" | "insert" | "move"
+let undoStack = [];
+let dragInfo = null;
+let hoverVertex = null;
+let previewAngle = 0;
+
+const canvas = document.getElementById("editorCanvas");
+const ctx = canvas.getContext("2d");
+const MARGIN = 46; // pixels around [-1, 1] box
+
+function saveUndo() {
+  undoStack.push(JSON.stringify(elements));
+  if (undoStack.length > 50) undoStack.shift();
+}
+
+function worldToScreen(wx, wy) {
+  const half = (canvas.width - MARGIN * 2) * 0.5;
+  const cx = canvas.width * 0.5;
+  const cy = canvas.height * 0.5;
+  return [cx + wx * half, cy - wy * half];
+}
+
+function screenToWorld(sx, sy) {
+  const half = (canvas.width - MARGIN * 2) * 0.5;
+  const cx = canvas.width * 0.5;
+  const cy = canvas.height * 0.5;
+  let wx = (sx - cx) / half;
+  let wy = (cy - sy) / half;
+  const snap = parseFloat(document.getElementById("snapSelect").value);
+  if (snap > 0) {
+    wx = Math.round(wx / snap) * snap;
+    wy = Math.round(wy / snap) * snap;
+  }
+  wx = Math.max(-1.1, Math.min(1.1, +wx.toFixed(2)));
+  wy = Math.max(-1.1, Math.min(1.1, +wy.toFixed(2)));
+  return [wx, wy];
+}
+
+// --- INITIALIZE PRESETS ---
+const presetSelect = document.getElementById("presetSelect");
+Object.keys(PRESETS).forEach(k => {
+  const opt = document.createElement("option");
+  opt.value = k;
+  opt.textContent = k;
+  presetSelect.appendChild(opt);
+});
+
+function loadPreset(key) {
+  const p = PRESETS[key];
+  if (!p) return;
+  saveUndo();
+  document.getElementById("methodNameInput").value = p.method;
+  elements = JSON.parse(JSON.stringify(p.elements));
+  selectedElementIdx = elements.length > 0 ? 0 : -1;
+  refreshUI();
+}
+
+presetSelect.addEventListener("change", () => loadPreset(presetSelect.value));
+document.getElementById("btnResetPreset").addEventListener("click", () => loadPreset(presetSelect.value));
+document.getElementById("btnClearAll").addEventListener("click", () => {
+  saveUndo();
+  elements = [];
+  selectedElementIdx = -1;
+  refreshUI();
+});
+
+// --- ELEMENT LIST UI ---
+function renderElementList() {
+  const list = document.getElementById("elementList");
+  list.innerHTML = "";
+  elements.forEach((el, idx) => {
+    const row = document.createElement("div");
+    row.className = "shape-item" + (idx === selectedElementIdx ? " selected" : "");
+    const badge = el.type === "polygon" ? "Polygon" : (el.type === "polyline" ? "Polyline" : "Segment");
+    row.innerHTML = `
+      <span><b>${el.name}</b> <small style="color:var(--muted)">(${badge}, ${el.pts.length} pts)</small></span>
+      <div class="shape-item-actions">
+        <button title="Toggle Polygon/Polyline" data-act="toggle" data-idx="${idx}">⇄</button>
+        <button class="danger" title="Delete Element" data-act="del" data-idx="${idx}">✕</button>
+      </div>
+    `;
+    row.addEventListener("click", (e) => {
+      const act = e.target.getAttribute("data-act");
+      if (act === "del") {
+        saveUndo();
+        elements.splice(idx, 1);
+        if (selectedElementIdx >= elements.length) selectedElementIdx = elements.length - 1;
+        refreshUI();
+        e.stopPropagation();
+        return;
+      }
+      if (act === "toggle") {
+        saveUndo();
+        el.type = el.type === "polygon" ? "polyline" : "polygon";
+        refreshUI();
+        e.stopPropagation();
+        return;
+      }
+      selectedElementIdx = idx;
+      refreshUI();
+    });
+    list.appendChild(row);
+  });
+}
+
+// --- ADD / MODIFY ELEMENTS ---
+document.getElementById("btnNewPolygon").addEventListener("click", () => {
+  saveUndo();
+  elements.push({ type: "polygon", name: `Polygon ${elements.length + 1}`, pts: [] });
+  selectedElementIdx = elements.length - 1;
+  setTool("select");
+  refreshUI();
+});
+
+document.getElementById("btnNewPolyline").addEventListener("click", () => {
+  saveUndo();
+  elements.push({ type: "polyline", name: `Polyline ${elements.length + 1}`, pts: [] });
+  selectedElementIdx = elements.length - 1;
+  setTool("select");
+  refreshUI();
+});
+
+document.getElementById("btnNewSegment").addEventListener("click", () => {
+  saveUndo();
+  elements.push({ type: "segment", name: `Segment ${elements.length + 1}`, pts: [[-0.3, 0], [0.3, 0]] });
+  selectedElementIdx = elements.length - 1;
+  setTool("select");
+  refreshUI();
+});
+
+document.getElementById("btnStampPoly").addEventListener("click", () => {
+  saveUndo();
+  const sides = parseInt(document.getElementById("stampSides").value) || 6;
+  const r = parseFloat(document.getElementById("stampRadius").value) || 0.7;
+  const startDeg = parseFloat(document.getElementById("stampAngle").value) || 90;
+  const pts = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (startDeg + i * (360 / sides)) * Math.PI / 180;
+    pts.push([+(Math.cos(a) * r).toFixed(2), +(Math.sin(a) * r).toFixed(2)]);
+  }
+  elements.push({ type: "polygon", name: `${sides}-gon`, pts });
+  selectedElementIdx = elements.length - 1;
+  refreshUI();
+});
+
+document.getElementById("btnStampStar").addEventListener("click", () => {
+  saveUndo();
+  const points = parseInt(document.getElementById("stampSides").value) || 5;
+  const rOuter = parseFloat(document.getElementById("stampRadius").value) || 0.75;
+  const rInner = +(rOuter * 0.45).toFixed(2);
+  const startDeg = parseFloat(document.getElementById("stampAngle").value) || 90;
+  const pts = [];
+  for (let i = 0; i < points * 2; i++) {
+    const a = (startDeg + i * (180 / points)) * Math.PI / 180;
+    const r = (i % 2 === 0) ? rOuter : rInner;
+    pts.push([+(Math.cos(a) * r).toFixed(2), +(Math.sin(a) * r).toFixed(2)]);
+  }
+  elements.push({ type: "polygon", name: `${points}-Star`, pts });
+  selectedElementIdx = elements.length - 1;
+  refreshUI();
+});
+
+document.getElementById("btnMirrorElement").addEventListener("click", () => {
+  const el = elements[selectedElementIdx];
+  if (!el) return;
+  saveUndo();
+  const mirroredPts = el.pts.map(([x, y]) => [+(-x).toFixed(2), y]);
+  elements.push({ type: el.type, name: el.name + " (Mirrored)", pts: mirroredPts });
+  selectedElementIdx = elements.length - 1;
+  refreshUI();
+});
+
+document.getElementById("btnDuplicateElement").addEventListener("click", () => {
+  const el = elements[selectedElementIdx];
+  if (!el) return;
+  saveUndo();
+  const copyPts = el.pts.map(([x, y]) => [+(x + 0.06).toFixed(2), +(y - 0.06).toFixed(2)]);
+  elements.push({ type: el.type, name: el.name + " Copy", pts: copyPts });
+  selectedElementIdx = elements.length - 1;
+  refreshUI();
+});
+
+function scaleSelected(factor) {
+  const el = elements[selectedElementIdx];
+  if (!el) return;
+  saveUndo();
+  el.pts = el.pts.map(([x, y]) => [+(x * factor).toFixed(2), +(y * factor).toFixed(2)]);
+  refreshUI();
+}
+document.getElementById("btnScaleUp").addEventListener("click", () => scaleSelected(1.05));
+document.getElementById("btnScaleDown").addEventListener("click", () => scaleSelected(0.95));
+document.getElementById("btnFlipY").addEventListener("click", () => {
+  const el = elements[selectedElementIdx];
+  if (!el) return;
+  saveUndo();
+  el.pts = el.pts.map(([x, y]) => [x, +(-y).toFixed(2)]);
+  refreshUI();
+});
+
+// --- TOOLS & UNDO ---
+function setTool(t) {
+  activeTool = t;
+  document.getElementById("toolSelect").classList.toggle("active", t === "select");
+  document.getElementById("toolInsert").classList.toggle("active", t === "insert");
+  document.getElementById("toolMoveShape").classList.toggle("active", t === "move");
+}
+document.getElementById("toolSelect").addEventListener("click", () => setTool("select"));
+document.getElementById("toolInsert").addEventListener("click", () => setTool("insert"));
+document.getElementById("toolMoveShape").addEventListener("click", () => setTool("move"));
+
+function undo() {
+  if (undoStack.length === 0) return;
+  elements = JSON.parse(undoStack.pop());
+  if (selectedElementIdx >= elements.length) selectedElementIdx = elements.length - 1;
+  refreshUI();
+}
+document.getElementById("btnUndo").addEventListener("click", undo);
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    undo();
+  }
+});
+
+// --- CANVAS INTERACTION ---
+function findNearestVertex(sx, sy, maxDistPx = 11) {
+  let best = null;
+  let bestDist = maxDistPx;
+  // Prefer selected element first
+  const order = elements.map((_, i) => i).sort((a, b) => (a === selectedElementIdx ? -1 : b === selectedElementIdx ? 1 : 0));
+  for (const elIdx of order) {
+    const pts = elements[elIdx].pts;
+    for (let ptIdx = 0; ptIdx < pts.length; ptIdx++) {
+      const [vx, vy] = worldToScreen(pts[ptIdx][0], pts[ptIdx][1]);
+      const d = Math.hypot(sx - vx, sy - vy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { elIdx, ptIdx };
+      }
+    }
+  }
+  return best;
+}
+
+canvas.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const hit = findNearestVertex(sx, sy);
+  if (hit) {
+    saveUndo();
+    elements[hit.elIdx].pts.splice(hit.ptIdx, 1);
+    refreshUI();
+  }
+});
+
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const [wx, wy] = screenToWorld(sx, sy);
+
+  if (activeTool === "move") {
+    if (selectedElementIdx < 0 || !elements[selectedElementIdx]) return;
+    saveUndo();
+    dragInfo = {
+      mode: "moveShape",
+      startWx: wx,
+      startWy: wy,
+      origPts: JSON.parse(JSON.stringify(elements[selectedElementIdx].pts))
+    };
+    return;
+  }
+
+  if (activeTool === "insert") {
+    const el = elements[selectedElementIdx];
+    if (!el || el.pts.length < 2) return;
+    // Find closest segment in selected element
+    let bestIdx = 1;
+    let bestD = Infinity;
+    const count = el.type === "polygon" ? el.pts.length : el.pts.length - 1;
+    for (let i = 0; i < count; i++) {
+      const p0 = worldToScreen(el.pts[i][0], el.pts[i][1]);
+      const p1 = worldToScreen(el.pts[(i + 1) % el.pts.length][0], el.pts[(i + 1) % el.pts.length][1]);
+      const d = distToSegment([sx, sy], p0, p1);
+      if (d < bestD) {
+        bestD = d;
+        bestIdx = i + 1;
+      }
+    }
+    saveUndo();
+    el.pts.splice(bestIdx, 0, [wx, wy]);
+    dragInfo = { mode: "vertex", elIdx: selectedElementIdx, ptIdx: bestIdx, mirrorPtIdx: -1 };
+    refreshUI();
+    return;
+  }
+
+  // Default "select" tool: check vertex hit first
+  const hit = findNearestVertex(sx, sy);
+  if (hit) {
+    saveUndo();
+    selectedElementIdx = hit.elIdx;
+    const el = elements[hit.elIdx];
+    const [origX, origY] = el.pts[hit.ptIdx];
+    let mirrorPtIdx = -1;
+    if (document.getElementById("chkSymmetry").checked && Math.abs(origX) > 0.005) {
+      for (let i = 0; i < el.pts.length; i++) {
+        if (i !== hit.ptIdx && Math.abs(el.pts[i][0] - (-origX)) < 0.03 && Math.abs(el.pts[i][1] - origY) < 0.03) {
+          mirrorPtIdx = i;
+          break;
+        }
+      }
+    }
+    dragInfo = { mode: "vertex", elIdx: hit.elIdx, ptIdx: hit.ptIdx, mirrorPtIdx };
+    refreshUI();
+    return;
+  }
+
+  // Otherwise append point to selected element
+  if (selectedElementIdx < 0 || !elements[selectedElementIdx]) {
+    elements.push({ type: "polygon", name: `Polygon ${elements.length + 1}`, pts: [] });
+    selectedElementIdx = elements.length - 1;
+  }
+  const el = elements[selectedElementIdx];
+  saveUndo();
+  if (el.type === "segment" && el.pts.length >= 2) {
+    el.pts[1] = [wx, wy];
+  } else {
+    el.pts.push([wx, wy]);
+  }
+  refreshUI();
+});
+
+canvas.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const [wx, wy] = screenToWorld(sx, sy);
+  document.getElementById("cursorCoords").textContent = `X: ${wx.toFixed(2)}, Y: ${wy.toFixed(2)}`;
+
+  if (dragInfo) {
+    if (dragInfo.mode === "vertex") {
+      const el = elements[dragInfo.elIdx];
+      el.pts[dragInfo.ptIdx] = [wx, wy];
+      if (dragInfo.mirrorPtIdx >= 0 && document.getElementById("chkSymmetry").checked) {
+        el.pts[dragInfo.mirrorPtIdx] = [+(-wx).toFixed(2), wy];
+      }
+      refreshUI(false);
+    } else if (dragInfo.mode === "moveShape") {
+      const dx = wx - dragInfo.startWx;
+      const dy = wy - dragInfo.startWy;
+      const el = elements[selectedElementIdx];
+      el.pts = dragInfo.origPts.map(([ox, oy]) => [+(ox + dx).toFixed(2), +(oy + dy).toFixed(2)]);
+      refreshUI(false);
+    }
+  } else {
+    const prevHover = hoverVertex;
+    hoverVertex = findNearestVertex(sx, sy);
+    if (JSON.stringify(prevHover) !== JSON.stringify(hoverVertex)) {
+      drawEditorCanvas();
+    }
+  }
+});
+
+window.addEventListener("mouseup", () => {
+  if (dragInfo) {
+    dragInfo = null;
+    refreshUI();
+  }
+});
+
+function distToSegment(p, v, w) {
+  const l2 = (w[0] - v[0]) ** 2 + (w[1] - v[1]) ** 2;
+  if (l2 === 0) return Math.hypot(p[0] - v[0], p[1] - v[1]);
+  let t = ((p[0] - v[0]) * (w[0] - v[0]) + (p[1] - v[1]) * (w[1] - v[1])) / l2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p[0] - (v[0] + t * (w[0] - v[0])), p[1] - (v[1] + t * (w[1] - v[1])));
+}
+
+// --- DRAWING THE EDITOR CANVAS ---
+function drawEditorCanvas() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 1. Grid lines every 0.1
+  for (let i = -10; i <= 10; i++) {
+    const v = +(i * 0.1).toFixed(1);
+    const [sx, sy] = worldToScreen(v, v);
+    const [x0, y0] = worldToScreen(-1, -1);
+    const [x1, y1] = worldToScreen(1, 1);
+
+    ctx.beginPath();
+    ctx.strokeStyle = i === 0 ? "#334155" : (i % 5 === 0 ? "#1e293b" : "#131c27");
+    ctx.lineWidth = i === 0 ? 1.5 : 1;
+    ctx.moveTo(sx, y1);
+    ctx.lineTo(sx, y0);
+    ctx.moveTo(x0, sy);
+    ctx.lineTo(x1, sy);
+    ctx.stroke();
+  }
+
+  // 2. [-1, 1] Bounding Box & Unit Circle Guide
+  const [tlx, tly] = worldToScreen(-1, 1);
+  const [brx, bry] = worldToScreen(1, -1);
+  ctx.strokeStyle = "#2e3c50";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(tlx, tly, brx - tlx, bry - tly);
+
+  const [cx, cy] = worldToScreen(0, 0);
+  const r88 = worldToScreen(0.88, 0)[0] - cx;
+  ctx.beginPath();
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.12)";
+  ctx.setLineDash([4, 4]);
+  ctx.arc(cx, cy, r88, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Forward (+Y) Arrow Watermark
+  ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
+  ctx.font = "bold 11px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("▲ +Y FORWARD", cx, tly - 12);
+
+  // 3. Draw All Elements
+  const showVerts = document.getElementById("chkShowVertices").checked;
+  elements.forEach((el, elIdx) => {
+    const isSel = elIdx === selectedElementIdx;
+    if (el.pts.length === 0) return;
+
+    ctx.beginPath();
+    el.pts.forEach(([wx, wy], i) => {
+      const [sx, sy] = worldToScreen(wx, wy);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    if (el.type === "polygon" && el.pts.length > 2) {
+      ctx.closePath();
+    }
+    ctx.strokeStyle = isSel ? "#38bdf8" : "#cbd5e1";
+    ctx.lineWidth = isSel ? 3 : 2.2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Vertices
+    if (showVerts) {
+      el.pts.forEach(([wx, wy], ptIdx) => {
+        const [sx, sy] = worldToScreen(wx, wy);
+        const isHover = hoverVertex && hoverVertex.elIdx === elIdx && hoverVertex.ptIdx === ptIdx;
+        ctx.beginPath();
+        ctx.arc(sx, sy, isHover ? 6.5 : (isSel ? 4.5 : 3.2), 0, Math.PI * 2);
+        ctx.fillStyle = isHover ? "#facc15" : (isSel ? (ptIdx === 0 ? "#22c55e" : "#38bdf8") : "#64748b");
+        ctx.fill();
+        ctx.strokeStyle = "#0b1017";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      });
+    }
+  });
+}
+
+// --- LIVE PREVIEWS (64x64 UI BUTTON + ROTATING MAP ICON) ---
+function getSegments() {
+  const segs = [];
+  for (const el of elements) {
+    const pts = el.pts;
+    if (el.type === "polygon" && pts.length >= 2) {
+      for (let i = 0; i < pts.length; i++) {
+        segs.push([pts[i], pts[(i + 1) % pts.length]]);
+      }
+    } else if (pts.length >= 2) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        segs.push([pts[i], pts[i + 1]]);
+      }
+    }
+  }
+  return segs;
+}
+
+function drawPreviews() {
+  const segs = getSegments();
+
+  // 64x64 Button Preview (matches VertexIconShapes.RasterizeSegmentsToTexture)
+  const bCanvas = document.getElementById("previewButton");
+  const bCtx = bCanvas.getContext("2d");
+  bCtx.clearRect(0, 0, 64, 64);
+  const margin = 64 * 0.14;
+  const halfSpan = (64 - margin * 2) * 0.5;
+  bCtx.strokeStyle = "#ffffff";
+  bCtx.lineWidth = 2.6;
+  bCtx.lineCap = "round";
+  bCtx.beginPath();
+  for (const [a, b] of segs) {
+    bCtx.moveTo(32 + a[0] * halfSpan, 32 - a[1] * halfSpan);
+    bCtx.lineTo(32 + b[0] * halfSpan, 32 - b[1] * halfSpan);
+  }
+  bCtx.stroke();
+
+  // Map Rotating Preview
+  const mCanvas = document.getElementById("previewMap");
+  const mCtx = mCanvas.getContext("2d");
+  mCtx.clearRect(0, 0, 96, 96);
+  mCtx.save();
+  mCtx.translate(48, 48);
+  mCtx.rotate(previewAngle);
+  const mapHalf = 28;
+  // Dark under-outline + cyan faction color
+  for (let pass = 0; pass < 2; pass++) {
+    mCtx.strokeStyle = pass === 0 ? "rgba(0,0,0,0.85)" : "#38bdf8";
+    mCtx.lineWidth = pass === 0 ? 4.2 : 2.2;
+    mCtx.lineCap = "round";
+    mCtx.beginPath();
+    for (const [a, b] of segs) {
+      mCtx.moveTo(a[0] * mapHalf, -a[1] * mapHalf);
+      mCtx.lineTo(b[0] * mapHalf, -b[1] * mapHalf);
+    }
+    mCtx.stroke();
+  }
+  mCtx.restore();
+}
+
+setInterval(() => {
+  previewAngle = (previewAngle + 0.025) % (Math.PI * 2);
+  drawPreviews();
+}, 40);
+
+// --- C# CODE GENERATOR & IMPORTER ---
+function fmtFloat(n) {
+  const s = (+n).toFixed(2);
+  return s + "f";
+}
+
+function generateCSharpCode() {
+  const methodName = document.getElementById("methodNameInput").value.trim() || "BuildCustomShape";
+  const lines = [];
+  lines.push(`        private static LineSegment2D[] ${methodName}()`);
+  lines.push(`        {`);
+  lines.push(`            var list = new List<LineSegment2D>();`);
+
+  elements.forEach((el) => {
+    if (el.pts.length < 2) return;
+    lines.push(`            // ${el.name}`);
+    if (el.type === "segment" && el.pts.length === 2) {
+      const [a, b] = el.pts;
+      lines.push(`            list.Add(new LineSegment2D(${fmtFloat(a[0])}, ${fmtFloat(a[1])}, ${fmtFloat(b[0])}, ${fmtFloat(b[1])}));`);
+    } else {
+      const fn = el.type === "polygon" ? "AddPolygon" : "AddPolyline";
+      lines.push(`            ${fn}(list,`);
+      el.pts.forEach(([x, y], idx) => {
+        const comma = idx < el.pts.length - 1 ? "," : ");";
+        lines.push(`                new Vector2(${fmtFloat(x)}, ${fmtFloat(y)})${comma}`);
+      });
+    }
+  });
+
+  lines.push(`            return list.ToArray();`);
+  lines.push(`        }`);
+  document.getElementById("codeOutput").value = lines.join("\n");
+}
+
+document.getElementById("methodNameInput").addEventListener("input", generateCSharpCode);
+document.getElementById("chkShowVertices").addEventListener("change", drawEditorCanvas);
+
+document.getElementById("btnCopyCode").addEventListener("click", () => {
+  const area = document.getElementById("codeOutput");
+  area.select();
+  navigator.clipboard.writeText(area.value);
+  const btn = document.getElementById("btnCopyCode");
+  const orig = btn.textContent;
+  btn.textContent = "Copied to Clipboard!";
+  setTimeout(() => (btn.textContent = orig), 1400);
+});
+
+document.getElementById("btnImportCode").addEventListener("click", () => {
+  const src = document.getElementById("codeOutput").value;
+  const imported = [];
+
+  // Match AddPolygon / AddPolyline blocks
+  const blockRegex = /(AddPolygon|AddPolyline)\s*\(\s*list\s*,([\s\S]*?)\)\s*;/g;
+  let match;
+  while ((match = blockRegex.exec(src)) !== null) {
+    const type = match[1] === "AddPolygon" ? "polygon" : "polyline";
+    const body = match[2];
+    const vecRegex = /new\s+Vector2\s*\(\s*([-\d.]+)f?\s*,\s*([-\d.]+)f?\s*\)/g;
+    const pts = [];
+    let vm;
+    while ((vm = vecRegex.exec(body)) !== null) {
+      pts.push([parseFloat(vm[1]), parseFloat(vm[2])]);
+    }
+    if (pts.length >= 2) {
+      imported.push({ type, name: `${type === "polygon" ? "Polygon" : "Polyline"} ${imported.length + 1}`, pts });
+    }
+  }
+
+  // Match LineSegment2D(ax, ay, bx, by)
+  const segRegex = /new\s+LineSegment2D\s*\(\s*([-\d.]+)f?\s*,\s*([-\d.]+)f?\s*,\s*([-\d.]+)f?\s*,\s*([-\d.]+)f?\s*\)/g;
+  while ((match = segRegex.exec(src)) !== null) {
+    imported.push({
+      type: "segment",
+      name: `Segment ${imported.length + 1}`,
+      pts: [[parseFloat(match[1]), parseFloat(match[2])], [parseFloat(match[3]), parseFloat(match[4])]]
+    });
+  }
+
+  if (imported.length > 0) {
+    saveUndo();
+    elements = imported;
+    selectedElementIdx = 0;
+    refreshUI();
+  } else {
+    alert("No AddPolygon, AddPolyline, or LineSegment2D calls found in the code box.");
+  }
+});
+
+function refreshUI(rebuildList = true) {
+  if (rebuildList) renderElementList();
+  drawEditorCanvas();
+  drawPreviews();
+  generateCSharpCode();
+}
+
+// Load initial preset
+loadPreset(Object.keys(PRESETS)[0]);
+</script>
+</body>
+</html>

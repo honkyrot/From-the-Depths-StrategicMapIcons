@@ -6,8 +6,6 @@ using BrilliantSkies.FromTheDepths.Game;
 using BrilliantSkies.FromTheDepths.Game.Battle;
 using BrilliantSkies.FromTheDepths.Game.UserInterfaces;
 using BrilliantSkies.FromTheDepths.Planets.Map;
-using BrilliantSkies.PlayerProfiles;
-using BrilliantSkies.PlayerProfiles.BuildingBarStuff;
 using BrilliantSkies.ScriptableObjects;
 using BrilliantSkies.Ui.Consoles.Styles;
 using BrilliantSkies.Ui.Layouts;
@@ -23,7 +21,6 @@ namespace StrategicMapIcons
     /// 2. Enforces single-line non-wrapping text on Fleet/Force row styles so text never wraps and overflows row backgrounds vertically.
     /// 3. Expands the vertical height cap of the Strategic Map Fleet/Force list panel so large fleets (e.g. [+36]) use available screen height.
     /// 4. Adjusts InfoStore notification offset on the WorldMap so popups do not overlap an expanded Fleet/Force list.
-    /// 5. Dynamically widens the top-right Build / Favourites bar when open so blueprint names and costs are not clipped or crowded.
     /// </summary>
     public static class StrategicMapUiPatch
     {
@@ -447,98 +444,6 @@ namespace StrategicMapIcons
                 ? Mathf.Max(extraDown, StrategicMapUiPatch.LastStrategicPanelOccupiedHeight + 8f)
                 : extraDown;
             InfoStore.DisplayInfo(borderWidth, dynamicExtraDown);
-        }
-    }
-
-    [HarmonyPatch(typeof(FavouritesBarGui))]
-    public static class FavouritesBarGuiPatch
-    {
-        private static readonly FieldInfo? _stateField = AccessTools.Field(typeof(FavouritesBarGui), "_state");
-        private static readonly AccessTools.FieldRef<FavouritesBarGui, SO_FavouritesBar> _sRef =
-            AccessTools.FieldRefAccess<FavouritesBarGui, SO_FavouritesBar>("_s");
-
-        private static bool IsOpen(FavouritesBarGui instance)
-        {
-            if (instance == null || _stateField == null)
-            {
-                return false;
-            }
-
-            object? val = _stateField.GetValue(instance);
-            return val != null && Convert.ToInt32(val) == 1; // eState.Open == 1
-        }
-
-        private static float ComputeOpenWidth(FavouritesBarGui instance, float baseWidth)
-        {
-            float minOpenWidth = baseWidth * SMI_ModSettings.OpenFavouritesBarMinWidthMultiplier;
-            float requiredWidth = minOpenWidth;
-
-            SO_FavouritesBar? s = _sRef(instance);
-            MFavourites_Ftd? module = ProfileManager.Instance?.GetModule<MFavourites_Ftd>();
-            if (s != null && module?.Categories?.Categories != null)
-            {
-                var categories = module.Categories.Categories;
-                for (int cIdx = 0; cIdx < categories.Count; cIdx++)
-                {
-                    BarCategory? category = categories[cIdx];
-                    if (category == null || category.Favs == null || category.Favs.Count == 0 || category.Type != module.SelectedType)
-                    {
-                        continue;
-                    }
-
-                    float catWidth = StrategicMapUiPatch.MeasureSingleLineWidth(s.STYLE_UsageType, category.GetName()) + 40f;
-                    if (catWidth > requiredWidth)
-                    {
-                        requiredWidth = catWidth;
-                    }
-
-                    if (category.Open)
-                    {
-                        for (int fIdx = 0; fIdx < category.Favs.Count; fIdx++)
-                        {
-                            FavouriteDesign? fav = category.Favs[fIdx];
-                            if (fav == null)
-                            {
-                                continue;
-                            }
-
-                            string costStr = fav.HasResourceCostCalculated ? fav.CalcResourceCost().ToStringInK() : "";
-                            string label = $"<color=cyan>{fav.AbrevName}</color>{costStr}";
-                            float itemWidth = StrategicMapUiPatch.MeasureSingleLineWidth(s.STYLE_FavNameAndOneLiner, label) + 46f;
-                            if (itemWidth > requiredWidth)
-                            {
-                                requiredWidth = itemWidth;
-                            }
-                        }
-                    }
-                }
-            }
-
-            float maxAllowedWidth = Mathf.Max(minOpenWidth, Mathf.Min(SMI_ModSettings.MaxFavouritesBarWidth, (float)Screen.width * SMI_ModSettings.MaxFavouritesBarScreenWidthFraction));
-            return Mathf.Clamp(requiredWidth, minOpenWidth, maxAllowedWidth);
-        }
-
-        [HarmonyPatch(nameof(FavouritesBarGui.GetWidth))]
-        [HarmonyPostfix]
-        public static void Postfix_GetWidth(FavouritesBarGui __instance, ref float __result)
-        {
-            if (SMI_ModSettings.ExpandFavouritesBar && IsOpen(__instance))
-            {
-                __result = ComputeOpenWidth(__instance, __result);
-            }
-        }
-
-        [HarmonyPatch("GetRect")]
-        [HarmonyPostfix]
-        public static void Postfix_GetRect(FavouritesBarGui __instance, ref Rect __result)
-        {
-            if (SMI_ModSettings.ExpandFavouritesBar && IsOpen(__instance))
-            {
-                float openWidth = ComputeOpenWidth(__instance, __result.width);
-                Rect topRight = ConsoleStyles.Instance.GetRect(RectPosition.TopRight, openWidth, __result.height);
-                __result.x = topRight.x;
-                __result.width = topRight.width;
-            }
         }
     }
 }

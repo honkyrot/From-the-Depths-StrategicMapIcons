@@ -7,6 +7,7 @@ namespace StrategicMapIcons
     public enum CombatDomain
     {
         Ship,
+        Submarine,
         Air,
         Land,
         Orbital,
@@ -34,6 +35,7 @@ namespace StrategicMapIcons
     public static class VertexIconShapes
     {
         private static readonly Dictionary<StrategicIconMode, Texture2D> _buttonTextures = new Dictionary<StrategicIconMode, Texture2D>();
+        private static readonly Dictionary<StrategicIconMode, Texture2D> _cardIconTextures = new Dictionary<StrategicIconMode, Texture2D>();
         private static Texture2D? _toggleButtonTexture;
 
         // Pre-built vertex segment arrays in normalized [-1, 1] coordinates (+Y is forward/up)
@@ -41,6 +43,7 @@ namespace StrategicMapIcons
         public static readonly LineSegment2D[] DefaultEmblemButtonSegments = BuildDefaultEmblemShape();
         public static readonly LineSegment2D[] AutoButtonSegments = BuildAutoShape();
         public static readonly LineSegment2D[] CombatShipSegments = BuildCombatShipShape();
+        public static readonly LineSegment2D[] CombatSubmarineSegments = BuildCombatSubmarineShape();
         public static readonly LineSegment2D[] CombatAirSegments = BuildCombatAirShape();
         public static readonly LineSegment2D[] CombatLandSegments = BuildCombatLandShape();
         public static readonly LineSegment2D[] CombatOrbitalSegments = BuildCombatOrbitalShape();
@@ -78,6 +81,11 @@ namespace StrategicMapIcons
             }
 
             var csi = f.CSI;
+            if (f.TravelRestrictions == ForceTravelRestrictions.Submarine || (csi != null && csi.TravelsUnderTheSea))
+            {
+                return CombatDomain.Submarine;
+            }
+
             if (csi != null && csi.TopSpeed <= SMI_ModSettings.FortressMaxTopSpeed && f.TravelRestrictions == ForceTravelRestrictions.Water)
             {
                 return CombatDomain.Fortress;
@@ -133,6 +141,9 @@ namespace StrategicMapIcons
                 case StrategicIconMode.Water_Combat:
                     rotateWithHeading = true;
                     return CombatShipSegments;
+                case StrategicIconMode.Submarine_Combat:
+                    rotateWithHeading = true;
+                    return CombatSubmarineSegments;
                 case StrategicIconMode.Radar:
                     rotateWithHeading = false;
                     return RadarSegments;
@@ -188,6 +199,9 @@ namespace StrategicMapIcons
                         case CombatDomain.Fortress:
                             rotateWithHeading = false;
                             return CombatFortressSegments;
+                        case CombatDomain.Submarine:
+                            rotateWithHeading = true;
+                            return CombatSubmarineSegments;
                         case CombatDomain.Ship:
                         default:
                             rotateWithHeading = true;
@@ -203,6 +217,7 @@ namespace StrategicMapIcons
                 StrategicIconMode.DefaultEmblem => DefaultEmblemButtonSegments,
                 StrategicIconMode.Auto => AutoButtonSegments,
                 StrategicIconMode.Water_Combat => CombatShipSegments,
+                StrategicIconMode.Submarine_Combat => CombatSubmarineSegments,
                 StrategicIconMode.Air_Combat => CombatAirSegments,
                 StrategicIconMode.Land_Combat => CombatLandSegments,
                 StrategicIconMode.Orbital_Combat => CombatOrbitalSegments,
@@ -248,6 +263,101 @@ namespace StrategicMapIcons
             Texture2D tex = RasterizeSegmentsToTexture(segments, 64, 2.3f);
             _buttonTextures[mode] = tex;
             return tex;
+        }
+
+        /// <summary>
+        /// Returns a cached 128x128 anti-aliased texture with a dark contrast outline for rendering custom icons inside NATO cards.
+        /// </summary>
+        public static Texture2D GetCardIconTexture(StrategicIconMode mode)
+        {
+            if (_cardIconTextures.TryGetValue(mode, out Texture2D existing) && existing != null)
+            {
+                return existing;
+            }
+
+            LineSegment2D[] segments = GetSegmentsForMap(mode, null, out _);
+            Texture2D tex = RasterizeSegmentsToCardTexture(segments, 128, 4.2f, 3.0f);
+            _cardIconTextures[mode] = tex;
+            return tex;
+        }
+
+        private static Texture2D RasterizeSegmentsToCardTexture(LineSegment2D[] segments, int size, float lineThickness, float outlineExtra)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            Color[] pixels = new Color[size * size];
+            float[] fgAlpha = new float[size * size];
+            float[] bgAlpha = new float[size * size];
+
+            float margin = size * 0.14f;
+            float halfSpan = (size - margin * 2f) * 0.5f;
+            Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
+
+            for (int s = 0; s < segments.Length; s++)
+            {
+                Vector2 p0 = center + segments[s].A * halfSpan;
+                Vector2 p1 = center + segments[s].B * halfSpan;
+                RasterizeAlphaPass(bgAlpha, size, p0, p1, lineThickness + outlineExtra);
+                RasterizeAlphaPass(fgAlpha, size, p0, p1, lineThickness);
+            }
+
+            // Composite white stroke over black outline so GUI.color tints only the foreground while keeping the outline dark.
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                float fg = fgAlpha[i];
+                float bg = bgAlpha[i] * 0.90f;
+                float outA = fg + bg * (1f - fg);
+                if (outA <= 0.001f)
+                {
+                    pixels[i] = new Color(0f, 0f, 0f, 0f);
+                }
+                else
+                {
+                    float rgb = fg / outA;
+                    pixels[i] = new Color(rgb, rgb, rgb, outA);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        private static void RasterizeAlphaPass(float[] alphas, int size, Vector2 p0, Vector2 p1, float radius)
+        {
+            int minX = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(p0.x, p1.x) - radius - 2f), 0, size - 1);
+            int maxX = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(p0.x, p1.x) + radius + 2f), 0, size - 1);
+            int minY = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(p0.y, p1.y) - radius - 2f), 0, size - 1);
+            int maxY = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(p0.y, p1.y) + radius + 2f), 0, size - 1);
+
+            Vector2 ab = p1 - p0;
+            float abLenSq = ab.sqrMagnitude;
+
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int x = minX; x <= maxX; x++)
+                {
+                    Vector2 pt = new Vector2(x + 0.5f, y + 0.5f);
+                    float dist = abLenSq < 0.0001f
+                        ? Vector2.Distance(pt, p0)
+                        : Vector2.Distance(pt, p0 + ab * Mathf.Clamp01(Vector2.Dot(pt - p0, ab) / abLenSq));
+
+                    if (dist <= radius + 1.0f)
+                    {
+                        float alpha = Mathf.Clamp01(radius + 0.5f - dist);
+                        int idx = y * size + x;
+                        if (alpha > alphas[idx])
+                        {
+                            alphas[idx] = alpha;
+                        }
+                    }
+                }
+            }
         }
 
         private static Texture2D RasterizeSegmentsToTexture(LineSegment2D[] segments, int size, float lineThickness)
@@ -388,6 +498,20 @@ namespace StrategicMapIcons
                 new Vector2(0.40f, -0.80f),
                 new Vector2(-0.40f, -0.80f),
                 new Vector2(-0.40f, 0.15f));
+            return list.ToArray();
+        }
+
+        private static LineSegment2D[] BuildCombatSubmarineShape()
+        {
+            var list = new List<LineSegment2D>();
+            // Elongated directional hexagon aligned with +Y heading
+            AddPolygon(list,
+                new Vector2(0.00f, 0.92f),
+                new Vector2(0.36f, 0.44f),
+                new Vector2(0.36f, -0.44f),
+                new Vector2(0.00f, -0.92f),
+                new Vector2(-0.36f, -0.44f),
+                new Vector2(-0.36f, 0.44f));
             return list.ToArray();
         }
 

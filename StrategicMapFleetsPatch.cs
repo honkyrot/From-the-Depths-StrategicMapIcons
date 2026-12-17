@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using BrilliantSkies.Core.Cameras;
@@ -12,7 +13,9 @@ using BrilliantSkies.FromTheDepths.Game.Battle;
 using BrilliantSkies.FromTheDepths.Planets.Map;
 using BrilliantSkies.Ftd;
 using BrilliantSkies.Ftd.Game.FactionInfoUi;
+using BrilliantSkies.Ftd.Maps.CommandView;
 using BrilliantSkies.Ftd.Planets.Factions;
+using BrilliantSkies.PlayerProfiles;
 using BrilliantSkies.ScriptableObjects;
 using BrilliantSkies.Ui.Displayer;
 using BrilliantSkies.Ui.Layouts;
@@ -34,31 +37,62 @@ namespace StrategicMapIcons
         public float ScreenDepthZ;
         public Vector2 ForwardScreenDir; // In GUI space (+X right, -Y up)
         public float MaterialCost;
-        public int CostTier; // 0..4
+        public int CostTier; // 0..5
+        public float OffensiveStrength;
         public float VisualRadiusPx;
         public float AnchorWeight;
         public bool IsSelected;
         public bool IsPlayerTeam;
         public bool IsStationary;
         public bool IsDeadBlueprint;
+        public bool IsUnidentifiedContact;
+        public float ContactAlpha;
+        public bool ContactHasHeading;
+        public float ContactHeading;
+        public ContactReport ContactReport;
         public string TooltipId = "";
     }
 
     [HarmonyPatch(typeof(StrategicMapControlActiveGUI))]
     public static class StrategicMapFleetsPatch
     {
+        private static readonly Rect OffScreen = new Rect(-10000f, -10000f, 0f, 0f);
+
         private static readonly AccessTools.FieldRef<StrategicMapControlActiveGUI, SO_Map> _soRef =
             AccessTools.FieldRefAccess<StrategicMapControlActiveGUI, SO_Map>("SO");
 
         private static readonly AccessTools.FieldRef<StrategicMapControlActiveGUI, List<string>> _toolTipStringsRef =
             AccessTools.FieldRefAccess<StrategicMapControlActiveGUI, List<string>>("_toolTipStrings");
 
+        private static readonly Func<StrategicMapControlActiveGUI, StrategicMapControlActiveGUI.SymbolPlacement, string, bool, bool>? _contactButtonDelegate =
+            CreateActiveGuiDelegate<Func<StrategicMapControlActiveGUI, StrategicMapControlActiveGUI.SymbolPlacement, string, bool, bool>>(
+                "ContactButton",
+                typeof(StrategicMapControlActiveGUI.SymbolPlacement), typeof(string), typeof(bool));
+
+        private static readonly Func<StrategicMapControlActiveGUI, StrategicMapControlActiveGUI.SymbolPlacement, bool>? _headingPipDelegate =
+            CreateActiveGuiDelegate<Func<StrategicMapControlActiveGUI, StrategicMapControlActiveGUI.SymbolPlacement, bool>>(
+                "HeadingPip",
+                typeof(StrategicMapControlActiveGUI.SymbolPlacement));
+
         private static readonly List<FleetScreenEntry> _frameEntries = new List<FleetScreenEntry>(128);
         private static readonly List<FleetScreenEntry> _entryPool = new List<FleetScreenEntry>(128);
         private static int _lastComputedFrame = -1;
+        private static float _strengthReference;
+        private static float _strengthObservedThisFrame;
 
         private static GUIStyle? _badgeStyle;
         private static GUIStyle? _emptyButtonStyle;
+
+        private static TDelegate? CreateActiveGuiDelegate<TDelegate>(string methodName, params Type[] paramTypes)
+            where TDelegate : Delegate
+        {
+            MethodInfo? method = AccessTools.Method(typeof(StrategicMapControlActiveGUI), methodName, paramTypes);
+            if (method == null)
+            {
+                return null;
+            }
+            return (TDelegate)Delegate.CreateDelegate(typeof(TDelegate), method);
+        }
 
         [HarmonyPatch(nameof(StrategicMapControlActiveGUI.RegularUpdateEntry))]
         [HarmonyPostfix]
@@ -116,6 +150,12 @@ namespace StrategicMapIcons
             }
             _frameEntries.Clear();
 
+            if (_strengthObservedThisFrame > _strengthReference)
+            {
+                _strengthReference = _strengthObservedThisFrame;
+            }
+            _strengthObservedThisFrame = 0f;
+
             if (FleetManager.Instance == null || FactionSpecifications.i == null)
             {
                 return;
@@ -127,6 +167,7 @@ namespace StrategicMapIcons
                 return;
             }
 
+            float fadeTime = ConfigurableConstantsNow.Instance?.FinalConstants?.GetValue<RadarContactFadeTimeAttribute>() ?? 30f;
             List<string> toolTipStrings = _toolTipStringsRef(instance);
             int numFleets = FleetManager.Instance.GetNumberOfFleets();
 
@@ -144,12 +185,23 @@ namespace StrategicMapIcons
                 }
 
                 bool isPlayerTeam = F.FactionId == GAME_STATE.MyTeam;
-                if (!isPlayerTeam && !F.Visible)
+                bool isUnidentifiedContact = StrategicMapControlActiveGUI.IsUnidentifiedContact(F);
+                float contactAlpha = 1f;
+                if (isUnidentifiedContact)
                 {
-                    continue;
+                    contactAlpha = StrategicMapControlActiveGUI.ContactAlpha(
+                        F.DetectionState,
+                        !F.LastBlipTime.NeverSet(),
+                        F.LastBlipTime.Since,
+                        fadeTime);
+                    if (contactAlpha <= 0f)
+                    {
+                        continue;
+                    }
                 }
 
-                Vector2i guiPt = MapToWorld.GamePositionToGui(F.CurrentPosition, out bool isOnScreen);
+                Vector3 worldPos = isUnidentifiedContact ? F.LastBlipPosition : F.CurrentPosition;
+                Vector2i guiPt = MapToWorld.GamePositionToGui(worldPos, out bool isOnScreen);
                 if (!isOnScreen)
                 {
                     continue;
@@ -161,73 +213,111 @@ namespace StrategicMapIcons
                     continue;
                 }
 
-                Vector3 mapPos = MapToWorld.GameToGameOnMap(F.CurrentPosition);
+                Vector3 mapPos = MapToWorld.GameToGameOnMap(worldPos);
                 Vector3 sp0 = fgCam.WorldToScreenPoint(mapPos);
                 if (sp0.z <= 0.01f)
                 {
                     continue;
                 }
 
-                // Compute 2D forward vector on screen taking camera orientation into account
-                Vector3 worldFwd = F.CurrentRotation * Vector3.forward;
-                Vector3 mapAhead = MapToWorld.GameToGameOnMap(F.CurrentPosition + worldFwd * 25f);
-                Vector3 sp1 = fgCam.WorldToScreenPoint(mapAhead);
-                Vector2 screenDelta = new Vector2(sp1.x - sp0.x, sp1.y - sp0.y);
-                Vector2 fwdScreenDir = screenDelta.sqrMagnitude > 0.0001f ? screenDelta.normalized : new Vector2(0f, 1f);
-
-                StrategicIconMode resolvedMode = IconRoleManager.ResolveFleetRole(F, out Force? repForce);
-                float matCost = (float)F.CalculateMaterialCost();
-                int costTier = ComputeCostTier(matCost, F.IsHq);
                 bool isSelected = FFSelection.data.SelectedFleets.Contains(F);
-                bool isStationary = F.GetFleetType() == enumFleetType.stationary;
-
-                // acquire number and scale
-                float baseRadiusPx = GetTierRadiusPx(costTier, resolvedMode, F.IsHq);
-                baseRadiusPx *= SMI_ModSettings.IconScaleMultiplier;
-
-                if (isSelected)
-                {
-                    baseRadiusPx += 3f;
-                }
-
-                // Higher anchor weight means the icon resists moving when overlapping smaller icons
-                float anchorWeight = Mathf.Clamp(1f + Mathf.Log10(Mathf.Max(1000f, matCost)), 2f, 10f);
-                if (isStationary || F.IsHq)
-                {
-                    anchorWeight *= 3.5f;
-                }
-
                 Vector2 trueGui = new Vector2(guiPt.x, guiPt.y);
-                FleetScreenEntry entry;
-                if (_entryPool.Count > 0)
-                {
-                    int lastIdx = _entryPool.Count - 1;
-                    entry = _entryPool[lastIdx];
-                    _entryPool.RemoveAt(lastIdx);
-                }
-                else
-                {
-                    entry = new FleetScreenEntry();
-                }
 
+                FleetScreenEntry entry = AcquireEntry();
                 entry.FleetIndex = ii;
                 entry.Fleet = F;
                 entry.Faction = faction;
-                entry.ResolvedMode = resolvedMode;
-                entry.RepresentativeForce = repForce;
                 entry.TrueGuiPos = trueGui;
                 entry.DisplayGuiPos = trueGui;
                 entry.ScreenDepthZ = sp0.z;
-                entry.ForwardScreenDir = fwdScreenDir;
-                entry.MaterialCost = matCost;
-                entry.CostTier = costTier;
-                entry.VisualRadiusPx = baseRadiusPx;
-                entry.AnchorWeight = anchorWeight;
                 entry.IsSelected = isSelected;
                 entry.IsPlayerTeam = isPlayerTeam;
-                entry.IsStationary = isStationary;
-                entry.IsDeadBlueprint = F.IsDeadBlueprintFleet();
                 entry.TooltipId = toolTipStrings[ii];
+
+                if (isUnidentifiedContact)
+                {
+                    // Never evaluate true rotation, role, or material cost for unidentified radar/sonar contacts.
+                    entry.IsUnidentifiedContact = true;
+                    entry.ContactAlpha = contactAlpha;
+                    entry.ContactHasHeading = F.Report.HasTrack && F.Report.Speed > 0f;
+                    entry.ContactHeading = F.Report.Heading;
+                    entry.ContactReport = F.Report;
+                    entry.ResolvedMode = StrategicIconMode.DefaultEmblem;
+                    entry.RepresentativeForce = null;
+                    entry.ForwardScreenDir = new Vector2(0f, 1f);
+                    entry.MaterialCost = 0f;
+                    entry.CostTier = 0;
+                    entry.OffensiveStrength = 0f;
+                    entry.VisualRadiusPx = StrategicMapControlActiveGUI.ContactSizeFor(F.Report.VehicleCount) * 0.5f * MapScale.Symbols;
+                    entry.AnchorWeight = 1.5f;
+                    entry.IsStationary = false;
+                    entry.IsDeadBlueprint = false;
+                }
+                else
+                {
+                    // Compute 2D forward vector on screen taking camera orientation into account
+                    Vector3 worldFwd = F.CurrentRotation * Vector3.forward;
+                    Vector3 mapAhead = MapToWorld.GameToGameOnMap(worldPos + worldFwd * 25f);
+                    Vector3 sp1 = fgCam.WorldToScreenPoint(mapAhead);
+                    Vector2 screenDelta = new Vector2(sp1.x - sp0.x, sp1.y - sp0.y);
+                    Vector2 fwdScreenDir = screenDelta.sqrMagnitude > 0.0001f ? screenDelta.normalized : new Vector2(0f, 1f);
+
+                    StrategicIconMode resolvedMode = IconRoleManager.ResolveFleetRole(F, out Force? repForce);
+                    float matCost = (float)F.CalculateMaterialCost();
+                    int costTier = ComputeCostTier(matCost, F.IsHq);
+                    bool isStationary = F.GetFleetType() == enumFleetType.stationary;
+                    bool isDeadBlueprint = F.IsDeadBlueprintFleet();
+
+                    bool usesNatoCard = resolvedMode == StrategicIconMode.DefaultEmblem ||
+                                        SMI_ModSettings.DisplayStyle != MapIconDisplayStyle.Arcade;
+
+                    float baseRadiusPx;
+                    if (usesNatoCard)
+                    {
+                        baseRadiusPx = FleetSymbolDrawer.SizeFor(F, isSelected) * 0.5f * SMI_ModSettings.IconScaleMultiplier;
+                    }
+                    else
+                    {
+                        baseRadiusPx = GetTierRadiusPx(costTier, resolvedMode, F.IsHq) * SMI_ModSettings.IconScaleMultiplier * MapScale.Symbols;
+                        if (isSelected)
+                        {
+                            baseRadiusPx += 3f;
+                        }
+                    }
+
+                    // Higher anchor weight means the icon resists moving when overlapping smaller icons
+                    float anchorWeight = Mathf.Clamp(1f + Mathf.Log10(Mathf.Max(1000f, matCost)), 2f, 10f);
+                    if (isStationary || F.IsHq)
+                    {
+                        anchorWeight *= 3.5f;
+                    }
+
+                    float strength = 0f;
+                    if (!isDeadBlueprint)
+                    {
+                        strength = Mathf.Max(0f, F.GetOffensiveStrengthMetrics().Total);
+                        if (strength > _strengthObservedThisFrame)
+                        {
+                            _strengthObservedThisFrame = strength;
+                        }
+                    }
+
+                    entry.IsUnidentifiedContact = false;
+                    entry.ContactAlpha = 1f;
+                    entry.ContactHasHeading = false;
+                    entry.ContactHeading = 0f;
+                    entry.ContactReport = default;
+                    entry.ResolvedMode = resolvedMode;
+                    entry.RepresentativeForce = repForce;
+                    entry.ForwardScreenDir = fwdScreenDir;
+                    entry.MaterialCost = matCost;
+                    entry.CostTier = costTier;
+                    entry.OffensiveStrength = strength;
+                    entry.VisualRadiusPx = baseRadiusPx;
+                    entry.AnchorWeight = anchorWeight;
+                    entry.IsStationary = isStationary;
+                    entry.IsDeadBlueprint = isDeadBlueprint;
+                }
 
                 _frameEntries.Add(entry);
             }
@@ -236,6 +326,18 @@ namespace StrategicMapIcons
             {
                 ResolveScreenOverlaps(_frameEntries);
             }
+        }
+
+        private static FleetScreenEntry AcquireEntry()
+        {
+            if (_entryPool.Count > 0)
+            {
+                int lastIdx = _entryPool.Count - 1;
+                FleetScreenEntry entry = _entryPool[lastIdx];
+                _entryPool.RemoveAt(lastIdx);
+                return entry;
+            }
+            return new FleetScreenEntry();
         }
 
         private static int ComputeCostTier(float matCost, bool isHq)
@@ -370,7 +472,9 @@ namespace StrategicMapIcons
             for (int i = 0; i < _frameEntries.Count; i++)
             {
                 FleetScreenEntry entry = _frameEntries[i];
-                Color primaryColor = GetFleetPrimaryColor(entry);
+                Color primaryColor = entry.IsUnidentifiedContact
+                    ? new Color(ChartPalette.RadarRing.r, ChartPalette.RadarRing.g, ChartPalette.RadarRing.b, entry.ContactAlpha)
+                    : GetFleetPrimaryColor(entry);
 
                 // If icon was displaced by anti-overlap solver, draw leader line + anchor pin at TrueGuiPos
                 Vector2 dispOffset = entry.DisplayGuiPos - entry.TrueGuiPos;
@@ -379,7 +483,7 @@ namespace StrategicMapIcons
                 {
                     Vector2 dir = dispOffset / dispDist;
                     Vector2 lineEndGui = entry.DisplayGuiPos - dir * (entry.VisualRadiusPx * 0.92f);
-                    Color leaderColor = new(primaryColor.r, primaryColor.g, primaryColor.b, 0.75f);
+                    Color leaderColor = new(primaryColor.r, primaryColor.g, primaryColor.b, 0.75f * primaryColor.a);
 
                     DrawGuiLineIn3D(vl, fgCam, entry.TrueGuiPos, lineEndGui, entry.ScreenDepthZ, leaderColor, 1.5f);
 
@@ -395,8 +499,10 @@ namespace StrategicMapIcons
                     DrawGuiLineIn3D(vl, fgCam, pLeft, pTop, entry.ScreenDepthZ, leaderColor, 1.5f);
                 }
 
-                // Skip vertex icon body if player explicitly chose DefaultEmblem (GUI_Fleets draws the emblem texture)
-                if (entry.ResolvedMode == StrategicIconMode.DefaultEmblem)
+                // Only draw 3D VectorLines fleet bodies in pure Arcade mode for identified fleets
+                if (entry.IsUnidentifiedContact ||
+                    entry.ResolvedMode == StrategicIconMode.DefaultEmblem ||
+                    SMI_ModSettings.DisplayStyle != MapIconDisplayStyle.Arcade)
                 {
                     continue;
                 }
@@ -461,7 +567,7 @@ namespace StrategicMapIcons
             Color outlineColor,
             float outlineDepthZ)
         {
-            if (!SMI_ModSettings.ShowFleetCostTiers || entry.CostTier < 2)
+            if (!SMI_ModSettings.ShowFleetCostTiers || (!entry.Fleet.IsHq && entry.CostTier < 2))
             {
                 return;
             }
@@ -471,7 +577,7 @@ namespace StrategicMapIcons
             const float tierLineWidth = 1.8f;
             float tierOutlineWidth = tierLineWidth + SMI_ModSettings.OutlineWidth;
 
-            if (entry.CostTier >= 5)
+            if (entry.Fleet.IsHq)
             {
                 // Draw the rank star behind/below the fleet marker.
                 const int pointCount = 5;
@@ -534,7 +640,7 @@ namespace StrategicMapIcons
             }
             else
             {
-                int chevronCount = entry.CostTier - 1; // Tier 2 -> 1, Tier 3 -> 2, Tier 4 -> 3
+                int chevronCount = Mathf.Clamp(entry.CostTier - 1, 1, 4); // Tier 2 -> 1 .. Tier 5 -> 4
 
                 // Draw aft/bottom rank chevrons.
                 if (drawOutline)
@@ -634,6 +740,7 @@ namespace StrategicMapIcons
                 2 => 2.2f,
                 3 => 2.5f,
                 4 => 2.8f,
+                >= 5 => 3.0f,
                 _ => 2.0f
             };
             return isSelected ? w + 0.5f : w;
@@ -690,13 +797,18 @@ namespace StrategicMapIcons
 
         private static void RenderFleetsGui(StrategicMapControlActiveGUI instance)
         {
-            SO_Map so = _soRef(instance);
             EnsureStylesInitialized();
 
-            Vector2 mousePos = Event.current.mousePosition;
+            Vector2 mousePos = Event.current != null ? Event.current.mousePosition : Vector2.zero;
+            bool engageMarkerBlocking = Event.current != null &&
+                                        BattleOrchestrator.PreSetupPhase &&
+                                        BattleOrchestrator.Instance.PreSetup.IsEngageMarkerUnder(mousePos, onMap: true);
+
+            FleetSymbolDrawer symbols = CommandMapView.Instance.Symbols;
+            symbols.BeginFrame();
 
             // Find the single closest fleet entry containing the mouse cursor (giving small fleets priority over large rects)
-            int hoveredEntryIndex = FindBestHoveredEntryIndex(mousePos);
+            int hoveredEntryIndex = engageMarkerBlocking ? -1 : FindBestHoveredEntryIndex(mousePos);
 
             using (RotatedUi rotatedUi = new RotatedUi(CameraManager.GetSingleton().CameraTransformer))
             {
@@ -704,7 +816,7 @@ namespace StrategicMapIcons
                 {
                     FleetScreenEntry entry = _frameEntries[i];
                     Fleet F = entry.Fleet;
-                    FactionSpecificationFaction faction = entry.Faction;
+                    bool interactive = hoveredEntryIndex == i;
 
                     float boxSize = entry.VisualRadiusPx * 2f;
                     Rect rect = new Rect(
@@ -715,64 +827,91 @@ namespace StrategicMapIcons
 
                     bool clicked = false;
 
-                    if (entry.ResolvedMode == StrategicIconMode.DefaultEmblem)
+                    if (entry.IsUnidentifiedContact)
                     {
-                        // Render vanilla emblem texture at the de-cluttered DisplayGuiPos
-                        GUI.backgroundColor = faction.Color;
-                        if (entry.IsStationary)
+                        var placement = new StrategicMapControlActiveGUI.SymbolPlacement
                         {
-                            int pad = 4;
-                            Rect bgRect = new Rect(rect.x - pad, rect.y - pad, rect.width + pad * 2, rect.height + pad * 2);
-                            GUI.backgroundColor = faction.ContrastingColor;
-                            GUI.contentColor = faction.ContrastingColor;
-                            clicked = rotatedUi.RotateGuiElement(bgRect, F.CurrentRotation.eulerAngles.y + 180f,
-                                () => GUI.Button(bgRect, new GUIContent("", F.IsHq ? faction.Art.OverridenEmblemLarge : faction.Art.OverridenEmblemSmall, entry.TooltipId), so.STYLE_FleetIcons));
-                            GUI.backgroundColor = Color.white;
-                            GUI.contentColor = Color.white;
-                        }
-                        if (entry.IsDeadBlueprint)
+                            Index = entry.FleetIndex,
+                            Fleet = F,
+                            Rect = rect,
+                            HitRect = new Rect(rect.x - 4f, rect.y - 4f, rect.width + 8f, rect.height + 8f),
+                            Angle = 0f,
+                            Contact = true,
+                            ContactAlpha = entry.ContactAlpha,
+                            HasHeading = entry.ContactHasHeading,
+                            Heading = entry.ContactHeading,
+                            Selected = entry.IsSelected
+                        };
+
+                        if (placement.HasHeading && _headingPipDelegate != null)
                         {
-                            GUI.backgroundColor = Color.grey;
-                            GUI.contentColor = Color.grey;
+                            rotatedUi.RotateGuiElement(placement.Rect, placement.Heading, () => _headingPipDelegate(instance, placement));
                         }
-                        clicked = clicked || rotatedUi.RotateGuiElement(rect, F.CurrentRotation.eulerAngles.y + 180f,
-                            () => GUI.Button(rect, new GUIContent("", F.IsHq ? faction.Art.OverridenEmblemLarge : faction.Art.OverridenEmblemSmall, entry.TooltipId), so.STYLE_FleetIcons));
-                        GUI.backgroundColor = Color.white;
-                        GUI.contentColor = Color.white;
+
+                        if (_contactButtonDelegate != null)
+                        {
+                            clicked = rotatedUi.RotateGuiElement(
+                                placement.HitRect,
+                                0f,
+                                () => _contactButtonDelegate(instance, placement, entry.TooltipId, interactive));
+                        }
+                        else
+                        {
+                            bool leftButton = Event.current == null || Event.current.button == 0;
+                            clicked = GUI.Button(interactive ? placement.HitRect : OffScreen, new GUIContent("", entry.TooltipId), _emptyButtonStyle!) && leftButton;
+                        }
+                    }
+                    else if (entry.ResolvedMode == StrategicIconMode.DefaultEmblem ||
+                             SMI_ModSettings.DisplayStyle == MapIconDisplayStyle.VanillaNato)
+                    {
+                        clicked = rotatedUi.RotateGuiElement(
+                            rect,
+                            0f,
+                            () => symbols.Draw(F, rect, entry.IsSelected, entry.TooltipId, interactive));
+                    }
+                    else if (SMI_ModSettings.DisplayStyle == MapIconDisplayStyle.ArcadeInNatoCard)
+                    {
+                        clicked = rotatedUi.RotateGuiElement(
+                            rect,
+                            0f,
+                            () => DrawArcadeInNatoCard(entry, rect, interactive));
                     }
                     else
                     {
-                        // Vertex icon is drawn via VectorLines; render invisible click/tooltip button over its de-cluttered rect
-                        // Only allow click/tooltip if no other closer fleet owns the cursor position
-                        if (hoveredEntryIndex == -1 || hoveredEntryIndex == i)
-                        {
-                            clicked = GUI.Button(rect, new GUIContent("", entry.TooltipId), _emptyButtonStyle!);
-                        }
+                        // Arcade vertex icon is drawn via VectorLines; render invisible click/tooltip button over its de-cluttered rect
+                        bool leftButton = Event.current == null || Event.current.button == 0;
+                        clicked = GUI.Button(interactive ? rect : OffScreen, new GUIContent("", entry.TooltipId), _emptyButtonStyle!) && leftButton;
                     }
 
-                    // Draw compact material/count badge below medium/heavy/multi-ship fleets so player sees force concentration
-                    int forceCount = F.forces.Count;
-                    if (entry.CostTier >= 2 || forceCount > 1)
+                    // Draw compact material/count badge only for identified fleets so radar/sonar contacts never leak ship size
+                    if (!entry.IsUnidentifiedContact)
                     {
-                        string badgeText = FormatFleetBadge(entry.MaterialCost, forceCount, entry.CostTier >= 2);
-                        if (!string.IsNullOrEmpty(badgeText))
+                        int forceCount = F.forces.Count;
+                        if (entry.CostTier >= 2 || forceCount > 1)
                         {
-                            Rect badgeRect = new Rect(entry.DisplayGuiPos.x - 42f, entry.DisplayGuiPos.y + entry.VisualRadiusPx + 1f, 84f, 15f);
-                            Color prevColor = GUI.color;
-                            GUI.color = new Color(0f, 0f, 0f, 0.85f);
-                            GUI.Label(new Rect(badgeRect.x + 1f, badgeRect.y + 1f, badgeRect.width, badgeRect.height), badgeText, _badgeStyle!);
-                            GUI.color = GetFleetPrimaryColor(entry);
-                            GUI.Label(badgeRect, badgeText, _badgeStyle!);
-                            GUI.color = prevColor;
+                            string badgeText = FormatFleetBadge(entry.MaterialCost, forceCount, entry.CostTier >= 2);
+                            if (!string.IsNullOrEmpty(badgeText))
+                            {
+                                Rect badgeRect = new Rect(entry.DisplayGuiPos.x - 42f, entry.DisplayGuiPos.y + entry.VisualRadiusPx + 1f, 84f, 15f);
+                                Color prevColor = GUI.color;
+                                GUI.color = new Color(0f, 0f, 0f, 0.85f);
+                                GUI.Label(new Rect(badgeRect.x + 1f, badgeRect.y + 1f, badgeRect.width, badgeRect.height), badgeText, _badgeStyle!);
+                                GUI.color = GetFleetPrimaryColor(entry);
+                                GUI.Label(badgeRect, badgeText, _badgeStyle!);
+                                GUI.color = prevColor;
+                            }
                         }
                     }
 
-                    if (clicked && (hoveredEntryIndex == -1 || hoveredEntryIndex == i) && GuiDisplayBase.MouseOverGuiElement != MouseOverGuiElementStatus.MainSet)
+                    if (clicked && interactive && GuiDisplayBase.MouseOverGuiElement != MouseOverGuiElementStatus.MainSet)
                     {
                         if (DoubleClicker.Clicked(F))
                         {
-                            new ForceFleetFactionInfoUi(new ForceFleetFaction(F)).ActivateGui(GuiActivateType.Stack);
-                            GUISoundManager.GetSingleton().PlayBeep();
+                            if (!entry.IsUnidentifiedContact)
+                            {
+                                new ForceFleetFactionInfoUi(new ForceFleetFaction(F)).ActivateGui(GuiActivateType.Stack);
+                                GUISoundManager.GetSingleton().PlayBeep();
+                            }
                         }
                         else if (entry.IsPlayerTeam)
                         {
@@ -781,14 +920,165 @@ namespace StrategicMapIcons
                     }
 
                     GUI.backgroundColor = Color.white;
-                    if ((hoveredEntryIndex == -1 || hoveredEntryIndex == i) && GUI.tooltip == entry.TooltipId)
+                    if (interactive && GUI.tooltip == entry.TooltipId)
                     {
                         instance.iPassive.MouseOverFleetTmp = F;
-                        FFSelection.data.MouseOverFleet = F;
-                        TipDisplayer.Instance.SetTip(F.GetToolTip());
+                        if (entry.IsPlayerTeam || F.DetectionState != DetectionLevel.Hidden)
+                        {
+                            FFSelection.data.MouseOverFleet = F;
+                        }
+                        TipDisplayer.Instance.SetTip(F.GetToolTip(entry.IsUnidentifiedContact));
                     }
                 }
             }
+        }
+
+        private static bool DrawArcadeInNatoCard(FleetScreenEntry entry, Rect rect, bool interactive)
+        {
+            Fleet fleet = entry.Fleet;
+            MapStanding standing = MapAffiliations.StandingOf(fleet.FactionId);
+            MapAffiliation affiliation = MapAffiliations.AffiliationOf(standing);
+            bool derelict = entry.IsDeadBlueprint;
+
+            Color frameColor = derelict ? ChartPalette.Derelict : ChartPalette.StandingColor(standing);
+
+            // Translucent NATO IFF backdrop so the custom role icon reads as the primary subject
+            DrawTintedTexture(rect, MilSymbolTextures.Fill(affiliation), frameColor.WithAlpha(derelict ? 0.08f : 0.14f));
+            DrawTintedTexture(rect, MilSymbolTextures.Frame(affiliation), frameColor.WithAlpha(derelict ? 0.35f : 0.52f));
+
+            if (fleet.IsHq)
+            {
+                float staffW = Mathf.Max(2f, rect.width * 0.055f);
+                float staffH = rect.height * 0.55f;
+                DrawTintedTexture(new Rect(rect.x, rect.yMax - staffW * 0.5f, staffW, staffH), Texture2D.whiteTexture, frameColor.WithAlpha(0.75f));
+            }
+
+            DrawNatoDomainGlyph(rect, FleetSymbolDrawer.DomainOf(fleet), frameColor.WithAlpha(0.85f));
+
+            if (!derelict)
+            {
+                DrawNatoEchelonPips(rect, entry.OffensiveStrength, frameColor.WithAlpha(0.85f));
+            }
+
+            // Render custom Arcade icon larger and on top of the IFF backdrop
+            StrategicIconMode iconMode = entry.ResolvedMode == StrategicIconMode.Auto
+                ? IconRoleManager.ClassifyForceAuto(entry.RepresentativeForce ?? fleet.forces[0])
+                : entry.ResolvedMode;
+
+            VertexIconShapes.GetSegmentsForMap(iconMode, entry.RepresentativeForce, out bool rotateWithHeading);
+            Texture2D iconTex = VertexIconShapes.GetCardIconTexture(iconMode);
+            float iconSize = rect.width * 0.88f;
+            Rect iconRect = new Rect(rect.center.x - iconSize * 0.5f, rect.center.y - iconSize * 0.5f, iconSize, iconSize);
+
+            Color iconTint = GetFleetPrimaryColor(entry);
+            iconTint.a = derelict ? 0.55f : 1f;
+
+            if (rotateWithHeading)
+            {
+                float angleDeg = Mathf.Atan2(entry.ForwardScreenDir.x, entry.ForwardScreenDir.y) * Mathf.Rad2Deg;
+                Matrix4x4 prevMatrix = GUI.matrix;
+                GUIUtility.RotateAroundPivot(angleDeg, iconRect.center);
+                DrawTintedTexture(iconRect, iconTex, iconTint);
+                GUI.matrix = prevMatrix;
+            }
+            else
+            {
+                DrawTintedTexture(iconRect, iconTex, iconTint);
+            }
+
+            if (entry.IsSelected)
+            {
+                DrawNatoSelectionBrackets(rect, ChartPalette.OwnForces);
+            }
+
+            bool leftButton = Event.current == null || Event.current.button == 0;
+            return GUI.Button(interactive ? rect : OffScreen, new GUIContent("", entry.TooltipId), _emptyButtonStyle!) && leftButton;
+        }
+
+        private static void DrawNatoDomainGlyph(Rect frame, MilSymbolTextures.MapDomain domain, Color color)
+        {
+            float size = frame.width * FleetSymbolDrawer.DomainGlyphFraction;
+            Rect badgeRect = new Rect(frame.xMax - size * 0.6f, frame.yMax - size * 0.6f, size, size);
+            Texture2D domainTex = MilSymbolTextures.Domain(domain);
+            DrawTintedTexture(badgeRect, domainTex, ChartPalette.SeaAbyss.WithAlpha(0.85f));
+            float inset = size * 0.12f;
+            Rect innerRect = new Rect(badgeRect.x + inset, badgeRect.y + inset, badgeRect.width - inset * 2f, badgeRect.height - inset * 2f);
+            DrawTintedTexture(innerRect, domainTex, color);
+        }
+
+        private static int ComputeEchelonPips(float strength)
+        {
+            float reference = Mathf.Max(_strengthReference, _strengthObservedThisFrame);
+            if (reference <= 0f)
+            {
+                return 0;
+            }
+
+            float ratio = strength / reference;
+            int pips = 1;
+            float[] thresholds = FleetSymbolDrawer.PipThresholds;
+            for (int i = 0; i < thresholds.Length; i++)
+            {
+                if (ratio >= thresholds[i])
+                {
+                    pips = i + 2;
+                }
+            }
+            return Mathf.Clamp(pips, 1, FleetSymbolDrawer.MaxPips);
+        }
+
+        private static void DrawNatoEchelonPips(Rect frame, float strength, Color color)
+        {
+            int pips = ComputeEchelonPips(strength);
+            if (pips <= 0)
+            {
+                return;
+            }
+
+            float pipW = Mathf.Max(2f, frame.width * 0.075f);
+            float pipH = Mathf.Max(2f, frame.height * 0.09f);
+            float gap = pipW * 0.75f;
+            float totalW = pips * pipW + (pips - 1) * gap;
+            float x = frame.center.x - totalW * 0.5f;
+            float y = frame.y - pipH - frame.height * 0.1f;
+            for (int i = 0; i < pips; i++)
+            {
+                DrawTintedTexture(new Rect(x, y, pipW, pipH), Texture2D.whiteTexture, color);
+                x += pipW + gap;
+            }
+        }
+
+        private static void DrawNatoSelectionBrackets(Rect frame, Color color)
+        {
+            float pad = frame.width * 0.18f;
+            float leg = frame.width * 0.26f;
+            float thick = Mathf.Max(1.5f, frame.width * 0.05f);
+            float x0 = frame.x - pad;
+            float y0 = frame.y - pad;
+            float x1 = frame.xMax + pad;
+            float y1 = frame.yMax + pad;
+
+            DrawTintedTexture(new Rect(x0, y0, leg, thick), Texture2D.whiteTexture, color);
+            DrawTintedTexture(new Rect(x0, y0, thick, leg), Texture2D.whiteTexture, color);
+            DrawTintedTexture(new Rect(x1 - leg, y0, leg, thick), Texture2D.whiteTexture, color);
+            DrawTintedTexture(new Rect(x1 - thick, y0, thick, leg), Texture2D.whiteTexture, color);
+            DrawTintedTexture(new Rect(x0, y1 - thick, leg, thick), Texture2D.whiteTexture, color);
+            DrawTintedTexture(new Rect(x0, y1 - leg, thick, leg), Texture2D.whiteTexture, color);
+            DrawTintedTexture(new Rect(x1 - leg, y1 - thick, leg, thick), Texture2D.whiteTexture, color);
+            DrawTintedTexture(new Rect(x1 - thick, y1 - leg, thick, leg), Texture2D.whiteTexture, color);
+        }
+
+        private static void DrawTintedTexture(Rect rect, Texture texture, Color tint)
+        {
+            if (texture == null)
+            {
+                return;
+            }
+
+            Color prev = GUI.color;
+            GUI.color = tint;
+            GUI.DrawTexture(rect, texture);
+            GUI.color = prev;
         }
 
         private static int FindBestHoveredEntryIndex(Vector2 mousePos)
@@ -846,14 +1136,19 @@ namespace StrategicMapIcons
             return costPart.Length > 0 ? costPart : countPart;
         }
 
+        /// <summary>
+        /// Lazily initializes cached IMGUI styles used for fleet click hitboxes and badges.
+        /// </summary>
         private static void EnsureStylesInitialized()
         {
             _emptyButtonStyle ??= new GUIStyle(GUIStyle.none);
 
             if (_badgeStyle == null)
             {
-                _badgeStyle = new GUIStyle(GUI.skin.label)
+                // Base on GUIStyle.none so we don't inherit FtD's blue label background texture
+                _badgeStyle = new GUIStyle(GUIStyle.none)
                 {
+                    font = GUI.skin.label?.font,
                     alignment = TextAnchor.UpperCenter,
                     fontSize = 10,
                     fontStyle = FontStyle.Bold,
@@ -872,8 +1167,21 @@ namespace StrategicMapIcons
     [HarmonyPatch(typeof(TacticalMapControlActiveGUI))]
     public static class TacticalMapForcesPatch
     {
+        private static readonly Color ContactColor = new Color32(230, 200, 80, byte.MaxValue);
+
         private static readonly AccessTools.FieldRef<TacticalMapControlActiveGUI, SymbolDrawer> _symbolRef =
             AccessTools.FieldRefAccess<TacticalMapControlActiveGUI, SymbolDrawer>("_symbol");
+
+        private static readonly AccessTools.FieldRef<TacticalMapControlActiveGUI, List<SymbolRequest>> _allForceMarkersRef =
+            AccessTools.FieldRefAccess<TacticalMapControlActiveGUI, List<SymbolRequest>>("_allForceMarkers");
+
+        private static readonly FieldInfo? _selectedForceMarkersField =
+            AccessTools.Field(typeof(TacticalMapControlActiveGUI), "_selectedForceMarkers");
+
+        private static readonly ConstructorInfo? _selectedForceMarkerCtor =
+            typeof(TacticalMapControlActiveGUI)
+                .GetNestedType("SelectedForceMarker", BindingFlags.NonPublic)
+                ?.GetConstructor(new[] { typeof(Force), typeof(SymbolRequest) });
 
         private static readonly Action<TacticalMapControlActiveGUI, Fleet>? _drawFleetOrdersDelegate =
             CreateMethodDelegate<Action<TacticalMapControlActiveGUI, Fleet>>("DrawFleetOrders", typeof(Fleet));
@@ -917,6 +1225,12 @@ namespace StrategicMapIcons
                     return true;
                 }
 
+                List<SymbolRequest> allForceMarkers = _allForceMarkersRef(__instance);
+                allForceMarkers.Clear();
+
+                IList? selectedForceMarkers = _selectedForceMarkersField?.GetValue(__instance) as IList;
+                selectedForceMarkers?.Clear();
+
                 bool battleCheck = !BattleOrchestrator.Active;
                 int numForces = ForceManager.Instance.GetNumberOfForces();
 
@@ -928,62 +1242,96 @@ namespace StrategicMapIcons
                         continue;
                     }
 
-                    StrategicIconMode resolvedMode = IconRoleManager.ResolveForceRole(f);
                     bool isPlayerTeam = f.FactionId == GAME_STATE.MyTeam;
+                    bool isBlip = f.DetectionState == DetectionLevel.Blip;
+                    Vector3 gamePositionOfForce = isBlip ? f.LastBlipPosition : f.GetGamePositionOfForce();
                     bool isSelected = FFSelection.data.SelectedForces.Contains(f);
-                    bool isDeadBlueprint = f.State == enumForceState.Blueprint;
-                    FactionSpecificationFaction? faction = FactionSpecifications.i?.GetFaction(f.FactionId);
+                    Color orderColor = Color.green;
 
-                    Color color = StrategicMapFleetsPatch.GetRoleOrFactionColor(
-                        resolvedMode,
-                        isPlayerTeam,
-                        faction,
-                        isSelected,
-                        isDeadBlueprint);
-
-                    Vector3 gamePositionOfForce = f.GetGamePositionOfForce();
                     if (MapToWorld.IsGamePositionOnGui(gamePositionOfForce, 400f))
                     {
-                        SymbolDrawerExtraMarkings extra = isSelected
-                            ? SymbolDrawerExtraMarkings.BoundingBox
-                            : SymbolDrawerExtraMarkings.None;
+                        SymbolRequest symbolRequest;
+                        Color color;
 
-                        float lineWidth = 2f;
-                        if (!f.IsInPlay)
+                        if (isBlip)
                         {
-                            const float dim = 0.7f;
-                            color.r *= dim;
-                            color.g *= dim;
-                            color.b *= dim;
-                            color.a = 0.5f;
-                            lineWidth = 1f;
+                            // Keep unidentified radar/sonar blips fogged to vanilla contact course/size hints only
+                            color = new Color(ContactColor.r, ContactColor.g, ContactColor.b, 0.5f);
+                            float lineWidth = f == __instance.MouseOverForce ? 2f : 1f;
+                            Quaternion blipRot = (f.Report.HasTrack && f.Report.Speed > 0f)
+                                ? Quaternion.Euler(0f, f.Report.Heading, 0f)
+                                : Quaternion.identity;
+                            Vector3 blipSize = TacticalMapControlActiveGUI.ContactMarkerSize(f.Report);
+                            symbolRequest = symbol.AddForceMarker(
+                                gamePositionOfForce,
+                                blipRot,
+                                ForceMarkerType.Ship,
+                                color,
+                                blipSize,
+                                SymbolDrawerExtraMarkings.None,
+                                lineWidth);
+                        }
+                        else
+                        {
+                            StrategicIconMode resolvedMode = IconRoleManager.ResolveForceRole(f);
+                            bool isDeadBlueprint = f.State == enumForceState.Blueprint;
+                            FactionSpecificationFaction? faction = FactionSpecifications.i?.GetFaction(f.FactionId);
+
+                            color = StrategicMapFleetsPatch.GetRoleOrFactionColor(
+                                resolvedMode,
+                                isPlayerTeam,
+                                faction,
+                                isSelected,
+                                isDeadBlueprint);
+
+                            SymbolDrawerExtraMarkings extra = isSelected
+                                ? SymbolDrawerExtraMarkings.BoundingBox
+                                : SymbolDrawerExtraMarkings.None;
+
+                            float lineWidth = 2f;
+                            if (!f.IsInPlay)
+                            {
+                                const float dim = 0.7f;
+                                color.r *= dim;
+                                color.g *= dim;
+                                color.b *= dim;
+                                color.a = 0.5f;
+                                lineWidth = 1f;
+                            }
+
+                            if (f == __instance.MouseOverForce)
+                            {
+                                lineWidth += 1f;
+                            }
+
+                            if (isDeadBlueprint)
+                            {
+                                color = LineColors.DeadBlueprintForce(color);
+                            }
+
+                            symbolRequest = AddCustomOrVanillaForceMarker(
+                                symbol,
+                                f,
+                                resolvedMode,
+                                gamePositionOfForce,
+                                f.GetGameRotationOfForce(),
+                                color,
+                                f.GetSize(),
+                                extra,
+                                lineWidth);
                         }
 
-                        if (f == __instance.MouseOverForce)
-                        {
-                            lineWidth += 1f;
-                        }
-
-                        if (isDeadBlueprint)
-                        {
-                            color = LineColors.DeadBlueprintForce(color);
-                        }
-
-                        SymbolRequest symbolRequest = AddCustomOrVanillaForceMarker(
-                            symbol,
-                            f,
-                            resolvedMode,
-                            gamePositionOfForce,
-                            f.GetGameRotationOfForce(),
-                            color,
-                            f.GetSize(),
-                            extra,
-                            lineWidth);
-
+                        orderColor = color;
                         Force capturedForce = f;
                         symbolRequest.OnGUICallback = () => __instance.MouseIsOverForce(capturedForce);
                         symbolRequest.ButtonPressedCallback = () => __instance.ButtonPressedOnForce(capturedForce);
                         symbolRequest.ToolTipStringToUse = "zzf" + f.Id.ToString();
+
+                        allForceMarkers.Add(symbolRequest);
+                        if (isSelected && selectedForceMarkers != null && _selectedForceMarkerCtor != null)
+                        {
+                            selectedForceMarkers.Add(_selectedForceMarkerCtor.Invoke(new object[] { f, symbolRequest }));
+                        }
 
                         symbol.AddVerticalStand(gamePositionOfForce, color, 1f);
                         if (FFSelection.data.IsForceBeingTargettedBySelectedForces(f) ||
@@ -1002,8 +1350,8 @@ namespace StrategicMapIcons
                         }
                         else if (waypointSystem == ForceWaypointSystem.FleetMove && battleCheck)
                         {
-                            symbol.AddArrow(gamePositionOfForce, f.GetGameIdealPositionOfForce(), color);
-                            symbol.AddVerticalStand(f.GetGameIdealPositionOfForce(), color, 1f);
+                            symbol.AddArrow(gamePositionOfForce, f.GetGameIdealPositionOfForce(), orderColor);
+                            symbol.AddVerticalStand(f.GetGameIdealPositionOfForce(), orderColor, 1f);
                         }
                         else if (waypointSystem == ForceWaypointSystem.Patrol)
                         {

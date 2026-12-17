@@ -3,6 +3,16 @@ using UnityEngine;
 namespace StrategicMapIcons
 {
     /// <summary>
+    /// Controls how fleet icons are presented on the Strategic Map.
+    /// </summary>
+    public enum MapIconDisplayStyle
+    {
+        Arcade = 0,
+        ArcadeInNatoCard = 1,
+        VanillaNato = 2
+    }
+
+    /// <summary>
     /// Central configuration and threshold values for role classification, combat domains, and map display.
     /// Backed at runtime by <see cref="SMI_ModSettingsConfiguration"/>.
     /// </summary>
@@ -14,6 +24,11 @@ namespace StrategicMapIcons
         /// Master toggle to enable or disable custom Strategic Map vertex icons.
         /// </summary>
         public static bool Enabled { get; set; } = true;
+
+        /// <summary>
+        /// Visual presentation style used for identified fleets on the Strategic Map.
+        /// </summary>
+        public static MapIconDisplayStyle DisplayStyle { get; set; } = MapIconDisplayStyle.Arcade;
 
         /// <summary>
         /// Controls whether non-critical resource/supply text overlays (creator, cargo, -filling up...-, etc.) are drawn on the map.
@@ -45,11 +60,6 @@ namespace StrategicMapIcons
         /// Dynamically resizes the top-left fleet and force list panels on the Strategic &amp; Tactical Maps to fit long craft names.
         /// </summary>
         public static bool ExpandUiPanels { get; set; } = false;
-
-        /// <summary>
-        /// Dynamically widens the top-right Build / Favourites bar when open.
-        /// </summary>
-        public static bool ExpandFavouritesBar { get; set; } = false;
 
         // other
 
@@ -146,21 +156,6 @@ namespace StrategicMapIcons
         /// Maximum fraction of screen width the top-left Fleet/Force panel can occupy.
         /// </summary>
         public static float MaxForcePanelScreenWidthFraction { get; set; } = 0.35f;
-
-        /// <summary>
-        /// Minimum width multiplier applied to the top-right Build / Favourites bar when open, relative to its closed header width.
-        /// </summary>
-        public static float OpenFavouritesBarMinWidthMultiplier { get; set; } = 1.35f;
-
-        /// <summary>
-        /// Absolute maximum width (px) for the dynamically sized top-right Build / Favourites bar when open.
-        /// </summary>
-        public static float MaxFavouritesBarWidth { get; set; } = 420f;
-
-        /// <summary>
-        /// Maximum fraction of screen width the top-right Build / Favourites bar can occupy when open.
-        /// </summary>
-        public static float MaxFavouritesBarScreenWidthFraction { get; set; } = 0.35f;
 
         /// <summary>
         /// Colors used for your team

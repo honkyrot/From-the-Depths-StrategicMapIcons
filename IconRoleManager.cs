@@ -25,6 +25,7 @@ namespace StrategicMapIcons
         Support = 9,        // Repair / tender / spawner vertex icon
         Fortress = 10,       // Bastion fortress vertex icon (for large stationary bases)
         Radar = 11,          // Radar / satellite / recon vertex icon (for radar/satellite/scout units)
+        Submarine_Combat = 12, // Combat submarine vertex icon
         Shapes_Square = 101,       // standard shape
         Shapes_Circle = 102,       // standard shape
         Shapes_Triangle = 103,    // standard shape
@@ -289,6 +290,7 @@ namespace StrategicMapIcons
             return VertexIconShapes.GetCombatDomain(f) switch
             {
                 CombatDomain.Fortress => StrategicIconMode.Fortress,
+                CombatDomain.Submarine => StrategicIconMode.Submarine_Combat,
                 CombatDomain.Orbital => StrategicIconMode.Orbital_Combat,
                 CombatDomain.Air => StrategicIconMode.Air_Combat,
                 CombatDomain.Land => StrategicIconMode.Land_Combat,

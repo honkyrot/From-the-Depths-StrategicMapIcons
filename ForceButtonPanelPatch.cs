@@ -24,6 +24,7 @@ namespace StrategicMapIcons
             StrategicIconMode.DefaultEmblem,
             StrategicIconMode.Auto,
             StrategicIconMode.Water_Combat,
+            StrategicIconMode.Submarine_Combat,
             StrategicIconMode.Air_Combat,
             StrategicIconMode.Land_Combat,
             StrategicIconMode.Orbital_Combat,
@@ -288,6 +289,8 @@ namespace StrategicMapIcons
                 }
                 case StrategicIconMode.Water_Combat:
                     return "Strategic Map Icon: <color=#80ff80>Water</color>\nDirectional naval warship icon.";
+                case StrategicIconMode.Submarine_Combat:
+                    return "Strategic Map Icon: <color=#80ff80>Submarine</color>\nDirectional submarine icon.";
                 case StrategicIconMode.Air_Combat:
                     return "Strategic Map Icon: <color=#80ff80>Air</color>\nDirectional combat aircraft icon.";
                 case StrategicIconMode.Land_Combat:

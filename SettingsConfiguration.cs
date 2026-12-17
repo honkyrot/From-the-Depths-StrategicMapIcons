@@ -28,6 +28,7 @@ namespace StrategicMapIcons
         public class InternalData
         {
             public bool Enabled { get; set; } = true;
+            public MapIconDisplayStyle DisplayStyle { get; set; } = MapIconDisplayStyle.Arcade;
             public bool ShowResourceLabels { get; set; } = true;
             public bool EnableOnZoom { get; set; } = false;
             public bool SeparateOverlappingIcons { get; set; } = false;
@@ -39,7 +40,6 @@ namespace StrategicMapIcons
             public bool OutlineIcons { get; set; } = true;
             public float OutlineWidth { get; set; } = 2.0f;
             public bool ExpandUiPanels { get; set; } = false;
-            public bool ExpandFavouritesBar { get; set; } = false;
         }
 
         public override ModuleType ModuleType => ModuleType.Options;
@@ -66,6 +66,7 @@ namespace StrategicMapIcons
         public void ApplyToSettings()
         {
             SMI_ModSettings.Enabled = Enabled;
+            SMI_ModSettings.DisplayStyle = DisplayStyle;
             SMI_ModSettings.ShowResourceLabels = ShowResourceLabels;
             SMI_ModSettings.EnableOnZoom = EnableOnZoom;
             SMI_ModSettings.SeparateOverlappingIcons = SeparateOverlappingIcons;
@@ -77,7 +78,6 @@ namespace StrategicMapIcons
             SMI_ModSettings.OutlineIcons = OutlineIcons;
             SMI_ModSettings.OutlineWidth = OutlineWidth;
             SMI_ModSettings.ExpandUiPanels = ExpandUiPanels;
-            SMI_ModSettings.ExpandFavouritesBar = ExpandFavouritesBar;
         }
 
         #region Properties
@@ -86,6 +86,12 @@ namespace StrategicMapIcons
         {
             get => Internal.Enabled;
             set { Internal.Enabled = value; SMI_ModSettings.Enabled = value; }
+        }
+
+        public MapIconDisplayStyle DisplayStyle
+        {
+            get => Internal.DisplayStyle;
+            set { Internal.DisplayStyle = value; SMI_ModSettings.DisplayStyle = value; }
         }
 
         public bool ShowResourceLabels
@@ -143,11 +149,6 @@ namespace StrategicMapIcons
         {
             get => Internal.ExpandUiPanels;
             set { Internal.ExpandUiPanels = value; SMI_ModSettings.ExpandUiPanels = value; }
-        }
-        public bool ExpandFavouritesBar
-        {
-            get => Internal.ExpandFavouritesBar;
-            set { Internal.ExpandFavouritesBar = value; SMI_ModSettings.ExpandFavouritesBar = value; }
         }
         #endregion
     }
@@ -330,12 +331,41 @@ namespace StrategicMapIcons
                 I => I.ExpandUiPanels
             ), 1, 1);
 
-            table.AddInterpretter(UIHelper.Bool(
-                _focus,
-                "Expand Build / Favourites Bar",
-                "Dynamically widen the top-right Build / Favourites menu when opened so blueprint names and costs are not clipped (default: false).",
-                I => I.ExpandFavouritesBar
-            ), 2, 0);
+            DropDownMenuAlt<MapIconDisplayStyle> displayStyleDropdown = new();
+            displayStyleDropdown.SetItems(
+                new DropDownMenuAltItem<MapIconDisplayStyle>
+                {
+                    Name = "<b>Arcade Icons</b>",
+                    ObjectForAction = MapIconDisplayStyle.Arcade,
+                    ToolTip = "Draws crisp directional vector silhouettes with cost tier chevrons and optional black outlines."
+                },
+                new DropDownMenuAltItem<MapIconDisplayStyle>
+                {
+                    Name = "<b>Arcade + NATO Cards</b>",
+                    ObjectForAction = MapIconDisplayStyle.ArcadeInNatoCard,
+                    ToolTip = "Wraps custom role icons inside vanilla's NATO affiliation frame, strength pips, and HQ staff."
+                },
+                new DropDownMenuAltItem<MapIconDisplayStyle>
+                {
+                    Name = "<b>Vanilla NATO Cards</b>",
+                    ObjectForAction = MapIconDisplayStyle.VanillaNato,
+                    ToolTip = "Uses vanilla NATO fleet cards with Strategic Map Icons anti-overlap separation and cost badges."
+                }
+            );
+
+            table.AddInterpretter(
+                new DropDown<SMI_ModSettingsConfiguration, MapIconDisplayStyle>(
+                    _focus,
+                    displayStyleDropdown,
+                    (I, m) => I.DisplayStyle == m,
+                    (I, m) =>
+                    {
+                        I.DisplayStyle = m;
+                        TriggerScreenRebuild();
+                    }
+                ),
+                2, 0
+            );
         }
 
         private void VisualSection()
@@ -363,7 +393,7 @@ namespace StrategicMapIcons
             table.AddInterpretter(UIHelper.Bool(
                 _focus,
                 "Show Fleet Cost",
-                "Show fleet cost tier indicators (chevrons/star) and material cost below each fleet (default: true).",
+                "Show fleet cost tier chevrons, HQ star, and material cost below each fleet (default: true).",
                 I => I.ShowFleetCostTiers
             ), 1, 0);
 

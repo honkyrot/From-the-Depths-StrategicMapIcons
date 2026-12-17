@@ -98,12 +98,18 @@
 
   <Target Name="PostBuild" AfterTargets="PostBuildEvent">
     <PropertyGroup>
-      <ModDeployFolder Condition="Exists('$(UserProfile)\Documents\From The Depths\Mods\StrategicMapIcons')">$(UserProfile)\Documents\From The Depths\Mods\StrategicMapIcons</ModDeployFolder>
-      <ModDeployFolder Condition="'$(ModDeployFolder)' == '' and Exists('$(UserProfile)\Documents\From The Depths\Mods\BetterStrategicMap')">$(UserProfile)\Documents\From The Depths\Mods\BetterStrategicMap</ModDeployFolder>
+      <LocalLowModsRoot>$(UserProfile)\AppData\LocalLow\Brilliant Skies\From_The_Depths\Mods</LocalLowModsRoot>
+      <DocumentsModsRoot>$(UserProfile)\Documents\From The Depths\Mods</DocumentsModsRoot>
+      <ModDeployFolder Condition="Exists('$(LocalLowModsRoot)')">$(LocalLowModsRoot)\StrategicMapIcons</ModDeployFolder>
+      <ModDeployFolder Condition="'$(ModDeployFolder)' == '' and Exists('$(DocumentsModsRoot)\StrategicMapIcons')">$(DocumentsModsRoot)\StrategicMapIcons</ModDeployFolder>
+      <ModDeployFolder Condition="'$(ModDeployFolder)' == '' and Exists('$(DocumentsModsRoot)\BetterStrategicMap')">$(DocumentsModsRoot)\BetterStrategicMap</ModDeployFolder>
     </PropertyGroup>
+    <MakeDir Directories="$(ModDeployFolder)" Condition="'$(ModDeployFolder)' != '' and !Exists('$(ModDeployFolder)')" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDeployFolder)" Condition="'$(ModDeployFolder)' != ''" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModDeployFolder)" Condition="'$(ModDeployFolder)' != '' and Exists('$(TargetDir)$(TargetName).pdb')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(HarmonyAssemblyPath)" DestinationFolder="$(ModDeployFolder)" Condition="'$(ModDeployFolder)' != '' and Exists('$(HarmonyAssemblyPath)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\mod files\plugin.json" DestinationFolder="$(ModDeployFolder)" Condition="'$(ModDeployFolder)' != '' and Exists('$(MSBuildProjectDirectory)\mod files\plugin.json')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\mod files\header.header" DestinationFolder="$(ModDeployFolder)" Condition="'$(ModDeployFolder)' != '' and Exists('$(MSBuildProjectDirectory)\mod files\header.header')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\mod files\header.jpg" DestinationFolder="$(ModDeployFolder)" Condition="'$(ModDeployFolder)' != '' and Exists('$(MSBuildProjectDirectory)\mod files\header.jpg')" SkipUnchangedFiles="true" />
   </Target>
 </Project>
