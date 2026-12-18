@@ -12,4 +12,4 @@ This mod adds icons into the strategic map for the game [From the Depths](https:
 
 Automatic detection is not perfect, and may misclassify some craft.
 
-Built for version 4.3.4.1
+Built for version 4.4.4.1
