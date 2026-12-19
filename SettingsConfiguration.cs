@@ -28,7 +28,7 @@ namespace StrategicMapIcons
         public class InternalData
         {
             public bool Enabled { get; set; } = true;
-            public MapIconDisplayStyle DisplayStyle { get; set; } = MapIconDisplayStyle.Arcade;
+            public MapIconDisplayStyle DisplayStyle { get; set; } = MapIconDisplayStyle.ArcadeInNatoCard;
             public bool ShowResourceLabels { get; set; } = true;
             public bool EnableOnZoom { get; set; } = false;
             public bool SeparateOverlappingIcons { get; set; } = false;
@@ -343,7 +343,7 @@ namespace StrategicMapIcons
                 {
                     Name = "<b>Arcade + NATO Cards</b>",
                     ObjectForAction = MapIconDisplayStyle.ArcadeInNatoCard,
-                    ToolTip = "Wraps custom role icons inside vanilla's NATO affiliation frame, strength pips, and HQ staff."
+                    ToolTip = "Wraps custom role icons inside vanilla's NATO affiliation frame, strength pips, and HQ staff (default)."
                 },
                 new DropDownMenuAltItem<MapIconDisplayStyle>
                 {

@@ -127,6 +127,9 @@ namespace StrategicMapIcons
             return textHeight + 2f;
         }
 
+        /// <summary>
+        /// Returns the display label shown in the Map Key toggle row for the current display style.
+        /// </summary>
         private static string GetCurrentLabel()
         {
             if (!SMI_ModSettings.Enabled)
@@ -139,17 +142,22 @@ namespace StrategicMapIcons
                 MapIconDisplayStyle.Arcade => "Arcade icons",
                 MapIconDisplayStyle.ArcadeInNatoCard => "Arcade + NATO cards",
                 MapIconDisplayStyle.VanillaNato => "Vanilla NATO icons",
-                _ => "Arcade icons"
+                _ => "Arcade + NATO cards"
             };
         }
 
+        /// <summary>
+        /// Cycles the active map icon display style and persists the selection to the player profile.
+        /// Re-enables custom icons into the default Arcade + NATO cards style when currently disabled.
+        /// </summary>
         private static void CycleDisplayStyle()
         {
             MapIconDisplayStyle nextStyle;
             if (!SMI_ModSettings.Enabled)
             {
+                // Restore the default display style when re-enabling from a disabled state.
                 SMI_ModSettings.Enabled = true;
-                nextStyle = MapIconDisplayStyle.Arcade;
+                nextStyle = MapIconDisplayStyle.ArcadeInNatoCard;
             }
             else
             {

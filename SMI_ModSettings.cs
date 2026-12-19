@@ -28,7 +28,7 @@ namespace StrategicMapIcons
         /// <summary>
         /// Visual presentation style used for identified fleets on the Strategic Map.
         /// </summary>
-        public static MapIconDisplayStyle DisplayStyle { get; set; } = MapIconDisplayStyle.Arcade;
+        public static MapIconDisplayStyle DisplayStyle { get; set; } = MapIconDisplayStyle.ArcadeInNatoCard;
 
         /// <summary>
         /// Controls whether non-critical resource/supply text overlays (creator, cargo, -filling up...-, etc.) are drawn on the map.
